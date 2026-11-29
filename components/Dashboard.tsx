@@ -17,7 +17,7 @@ import { TABS, type TabId, type TabProps } from './tabs/shared';
 import { Select } from './ui';
 import FacilitySearch from './FacilitySearch';
 import { buildDemo } from '@/lib/demo';
-import { ALL, DEFAULT_FILTERS, datasetSize, filterDataset, filtersFromSearch, currentFyStart, fyLabel, MONTH_NAMES, normaliseDataset, optionsFrom, periodDefaults, periodMonths, periodYears, PRESETS, searchFromFilters, type Filters, type Preset } from '@/lib/filters';
+import { ALL, ASSESSMENT_KINDS, DEFAULT_FILTERS, datasetSize, filterDataset, filtersFromSearch, currentFyStart, fyLabel, MONTH_NAMES, normaliseDataset, optionsFrom, periodDefaults, periodMonths, periodYears, PRESETS, searchFromFilters, type Filters, type Preset } from '@/lib/filters';
 import { buildJournal, filterProjects } from '@/lib/journal';
 import type { DirectoryFacility, Mode, Payload } from '@/lib/types';
 import type { FacilityOption } from './FacilitySearch';
@@ -166,7 +166,9 @@ export default function Dashboard({ directory = [], busoga = [] }: { directory?:
   const props: TabProps = { data: filtered, all: dataset, filters, forms: payload?.forms || {}, mode, go, focus, generatedAt: payload?.generatedAt || null, directory };
   const setF = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }));
   const setPeriod = (p: Preset) => setF({ preset: p, ...(p === filters.preset ? {} : periodDefaults(p)) });
-  const changed = filters.preset !== DEFAULT_FILTERS.preset || filters.district !== ALL || filters.facility !== ALL || filters.department !== ALL;
+  const changed = filters.preset !== DEFAULT_FILTERS.preset || filters.district !== ALL || filters.facility !== ALL || filters.department !== ALL || filters.assessment !== ALL;
+  // The pages built from the facility assessment tools, where self-assessments and external assessments can be told apart.
+  const assessedTab = tab === 'overview' || tab === 'hand' || tab === 'ipc' || tab === 'fives' || tab === 'hfqap';
 
   let banner: { tone: 'info' | 'warn'; text: string; action?: { label: string; run: () => void } } | null = null;
   const DEMO_NOTE = ' Facility names are real Busoga facilities from DHIS2, but every figure is invented and does not describe them.';
@@ -295,6 +297,11 @@ export default function Dashboard({ directory = [], busoga = [] }: { directory?:
             <FacilitySearch value={filters.facility} options={facilityOptions} selectedId={selectedFacilityId} allLabel="All facilities"
               onChange={(v, option) => setF(option ? { facility: v, district: option.district || filters.district } : { facility: ALL })} />
             <Select label="Department or ward" value={filters.department} options={opts.departments} onChange={(v) => setF({ department: v })} allLabel="All departments" />
+            {assessedTab && (
+              <div className="assessment-filter">
+                <Select label="Type of assessment" value={filters.assessment} options={ASSESSMENT_KINDS} onChange={(v) => setF({ assessment: v })} allLabel="Self and external" />
+              </div>
+            )}
             {changed && <button type="button" className="btn ghost small reset" onClick={() => setFilters(DEFAULT_FILTERS)}>Reset filters</button>}
           </div>
         )}

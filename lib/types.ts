@@ -37,12 +37,14 @@ export interface HsrRec extends BaseRec {
 
 export interface FiveSRec extends BaseRec {
   department?: string | null;
+  assessType?: string | null;
 }
 
 export interface HhRec extends BaseRec {
   ward?: string | null;
   deptType?: string | null;
   period?: string | null;
+  assessType?: string | null;
   session?: number | null;
   duration?: number | null;
   profCat?: string | null;
@@ -61,6 +63,7 @@ export interface HhRec extends BaseRec {
 export interface IpcBasicRec extends BaseRec {
   facType?: string | null;
   ownership?: string | null;
+  assessType?: string | null;
   beds?: number | null;
   occupancy?: number | null;
   hws?: number | null;

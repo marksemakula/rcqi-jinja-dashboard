@@ -6,6 +6,7 @@ import type { TabProps } from './shared';
 import { BASIC_IPC_DOMAINS, MOH_IPC_AREAS, PPE_ITEMS } from '@/lib/catalogue';
 import { categoryAxis, FONT, grid, hBarSeries, legend, lineSeries, pctAxis, tooltip, valueAxis, axisTooltip, type Opt } from '@/lib/chart';
 import { fmtDate, fmtPct, latestBy, mean, quarterKey } from '@/lib/format';
+import { assessmentKind } from '@/lib/filters';
 import { pair, palette, rag as ragColour } from '@/lib/palette';
 import { scoreBasicIpc, scoreMohIpc, type Rag } from '@/lib/scoring';
 
@@ -51,7 +52,7 @@ export default function Ipc({ data, all, forms, focus }: TabProps) {
         emphasis: { itemStyle: { borderColor: palette.ag900, borderWidth: 2 } }
       }]
     };
-    return { facilities, option, table: { columns: ['Facility', 'Date', 'Overall', ...BASIC_IPC_DOMAINS.map((d) => d.name)], rows: basicScores.map((b) => [b.rec.facility, fmtDate(b.rec.date), b.s.overall || 'Not rated', ...b.s.domains.map((d) => d.rag || 'Not rated')]) } };
+    return { facilities, option, table: { columns: ['Facility', 'Date', 'Type of assessment', 'Overall', ...BASIC_IPC_DOMAINS.map((d) => d.name)], rows: basicScores.map((b) => [b.rec.facility, fmtDate(b.rec.date), assessmentKind(b.rec.assessType) || 'Not recorded', b.s.overall || 'Not rated', ...b.s.domains.map((d) => d.rag || 'Not rated')]) } };
   }, [basicScores]);
 
   const domainAvg = useMemo(() => {
@@ -133,7 +134,7 @@ export default function Ipc({ data, all, forms, focus }: TabProps) {
       yAxis: categoryAxis(sorted.map((m) => m.rec.facility || ''), { axisLabel: { color: palette.inkSoft, fontFamily: FONT, fontSize: 11, width: 180, overflow: 'truncate' } }),
       series: [hBarSeries({ data: sorted.map((m) => ({ value: Math.round(m.s.pct ?? 0), itemStyle: { color: mohFacility === 'All' || mohFacility === m.rec.facility ? palette.ag600 : palette.ag150 } })), label: { show: true, position: 'right', formatter: '{c}%', color: palette.inkSoft, fontFamily: FONT, fontSize: 11 } })]
     };
-    return { option, sorted, height: Math.max(200, 50 + sorted.length * 30), table: { columns: ['Facility', 'Date', 'Overall (%)', ...MOH_IPC_AREAS.map((a) => a.name)], rows: mohScores.map((m) => [m.rec.facility, fmtDate(m.rec.date), Math.round(m.s.pct ?? 0), ...m.s.areas.map((a) => (a.pct === null ? null : Math.round(a.pct)))]) } };
+    return { option, sorted, height: Math.max(200, 50 + sorted.length * 30), table: { columns: ['Facility', 'Date', 'Type of assessment', 'Overall (%)', ...MOH_IPC_AREAS.map((a) => a.name)], rows: mohScores.map((m) => [m.rec.facility, fmtDate(m.rec.date), assessmentKind(m.rec.assessType) || 'Not recorded', Math.round(m.s.pct ?? 0), ...m.s.areas.map((a) => (a.pct === null ? null : Math.round(a.pct)))]) } };
   }, [mohScores, mohFacility]);
 
   const ppe = useMemo(() => {

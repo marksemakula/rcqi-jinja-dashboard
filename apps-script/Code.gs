@@ -132,6 +132,18 @@ var FACILITY_EXTRAS_ = [
   { header: 'Facility match', key: 'facilityMatchNote', exportField: false }
 ];
 
+/**
+ * Self-assessment or external assessment (review of 29 Nov 2026). The same answers as the MoH IPC tool, so the dashboard
+ * can separate a facility's own assessments from those made by a district, regional or national team or a partner.
+ */
+function assessTypeItem_() {
+  return {
+    type: 'mc', key: 'assessType', title: 'Type of assessment', required: true,
+    options: ['Internal (self-assessment)', 'External (support supervision)'],
+    help: 'Internal: done by the facility\'s own team. External: done by a district, regional or national team, or a partner, during support supervision.'
+  };
+}
+
 var FORM_DEFS = [
   /* 1. Patient safety report ------------------------------------------- */
   {
@@ -203,6 +215,7 @@ var FORM_DEFS = [
     extras: FACILITY_EXTRAS_,
     items: withFacilityPages_([].concat(facilityBlock_(), [
       { type: 'mc', key: 'department', title: 'Department/Unit', required: true, options: LISTS.departments, other: true },
+      assessTypeItem_(),
       { type: 'date', key: 'date', title: 'Date of assessment', required: true },
       { type: 'text', key: 'evaluator', title: 'Name of evaluator', required: true },
       { type: 'section', title: '1. Leadership', help: 'Dedication of the in-charge and the Work Improvement Team (WIT) to 5S-CQI-TQM. Full mark 12. Score 0 (poor) to 3 (good).' },
@@ -269,6 +282,7 @@ var FORM_DEFS = [
           'Other'] },
       { type: 'dropdown', key: 'period', title: 'Observation period', required: true,
         options: ['Baseline (pre-intervention)', 'Follow-up (post-intervention)', 'Routine monitoring'] },
+      assessTypeItem_(),
       { type: 'date', key: 'date', title: 'Date of observation', required: true },
       { type: 'number', key: 'session', title: 'Session number', required: false, min: 1, max: 9999 },
       { type: 'number', key: 'duration', title: 'Session duration (minutes)', required: true, min: 1, max: 120 },
@@ -312,6 +326,7 @@ var FORM_DEFS = [
     retired: RETIRED_FACILITY_,
     extras: FACILITY_EXTRAS_,
     items: withFacilityPages_([].concat(facilityBlock_(), [
+      assessTypeItem_(),
       { type: 'date', key: 'date', title: 'Date of assessment', required: true },
       { type: 'text', key: 'village', title: 'City/Village', required: false },
       { type: 'text', key: 'assessor', title: 'Name of person conducting the assessment', required: true },
@@ -1687,7 +1702,7 @@ function applyFormNames() {
 }
 
 /** Changes when the form definitions change, so upgradeForms knows which forms are already up to date. */
-var UPGRADE_VERSION = '2026-11-18 HSR facility pages and collaboratives';
+var UPGRADE_VERSION = '2026-11-29 type of assessment in 5S, hand hygiene and basic IPC';
 var UPGRADE_BUDGET_MS = 4 * 60 * 1000;
 
 /** Forms that upgradeForms() may change in place (the QI Collaborative Register is new, so addMissingForms creates it). */

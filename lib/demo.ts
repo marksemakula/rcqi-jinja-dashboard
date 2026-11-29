@@ -11,6 +11,10 @@ import { expectedFor, levelKey } from './scoring';
 import { JOURNAL_ENTRY_TYPES, NOT_IN_COLLAB, projectLabel } from './journal';
 import type { AciRec, CollabRec, Dataset, FiveSRec, HfqapRec, HhRec, HsrRec, IpcBasicRec, IpcMohRec, QijRec } from './types';
 
+/** The two answers to "Type of assessment", as the forms record them. */
+const SELF_A = 'Internal (self-assessment)';
+const EXT = 'External (support supervision)';
+
 function mulberry32(seed: number) {
   let a = seed >>> 0;
   return () => {
@@ -97,7 +101,7 @@ export function buildDemo(today = new Date()): Dataset {
           items[code] = code === 'SO3' ? (rnd() < p ? '3' : '0') : String(Math.round(p * 3));
         }
       }
-      fives.push({ id: `fives-demo-${di}-${q}`, ts: qd.toISOString(), date: iso(new Date(qd.getTime() + di * 86400000)), facility: HOSPITAL, district: 'Jinja City', department: dept, items });
+      fives.push({ id: `fives-demo-${di}-${q}`, ts: qd.toISOString(), date: iso(new Date(qd.getTime() + di * 86400000)), facility: HOSPITAL, district: 'Jinja City', department: dept, items, assessType: (di + q) % 3 === 0 ? EXT : SELF_A });
     });
   });
 
@@ -121,7 +125,7 @@ export function buildDemo(today = new Date()): Dataset {
       const rec: HhRec = {
         id: `hh-demo-${sid}`, ts: date.toISOString(), date: iso(date), facility: HOSPITAL, district: 'Jinja City', items: {},
         ward, deptType: ward === 'Paediatrics' || ward === 'NICU' ? 'Paediatrics' : ward === 'OBGY' ? 'Obstetrics and gynaecology' : ward === 'ICU/HDU' ? 'Intensive care and resuscitation' : ward === 'Surgical unit' || ward === 'Operating theatre' ? 'Surgical' : ward === 'Casualty and OPD' ? 'Emergency unit' : 'Medical',
-        period: m < 3 ? 'Baseline (pre-intervention)' : 'Routine monitoring', session: sid, duration: 15 + Math.floor(rnd() * 15),
+        period: m < 3 ? 'Baseline (pre-intervention)' : 'Routine monitoring', assessType: sid % 4 === 0 ? EXT : SELF_A, session: sid, duration: 15 + Math.floor(rnd() * 15),
         profCat, hcws: 1 + Math.floor(rnd() * 4), opp, hr, hw: actions - hr, gloves: Math.floor((opp - actions) * rnd() * 0.5)
       };
       const momentBase = [0.55, 0.62, 0.85, 0.82, 0.48];
@@ -153,7 +157,7 @@ export function buildDemo(today = new Date()): Dataset {
           items[code] = d.reverse && d.reverse.includes(code) ? (good ? 'No' : 'Yes') : good ? 'Yes' : 'No';
         }
       }
-      ipcBasic.push({ id: `ipcb-demo-${fi}-${q}`, ts: qd.toISOString(), date, facility: f.facility, district: f.district, items, facType: /Hospital/.test(f.level) ? 'Hospital' : 'Health centre', ownership: /Private/.test(f.ownership) ? 'Faith based' : 'Government', beds: /Regional/.test(f.level) ? 450 : /Hospital/.test(f.level) ? 120 : /IV/.test(f.level) ? 40 : 12 });
+      ipcBasic.push({ id: `ipcb-demo-${fi}-${q}`, ts: qd.toISOString(), date, facility: f.facility, district: f.district, items, facType: /Hospital/.test(f.level) ? 'Hospital' : 'Health centre', assessType: (fi + q) % 2 === 0 ? EXT : SELF_A, ownership: /Private/.test(f.ownership) ? 'Faith based' : 'Government', beds: /Regional/.test(f.level) ? 450 : /Hospital/.test(f.level) ? 120 : /IV/.test(f.level) ? 40 : 12 });
 
       if (q % 2 === 1) {
         const mi: Record<string, string> = {};
@@ -175,14 +179,14 @@ export function buildDemo(today = new Date()): Dataset {
         const sdp = /Regional/.test(f.level) ? 38 : /Hospital/.test(f.level) ? 22 : /IV/.test(f.level) ? 14 : 7;
         ipcMoh.push({
           id: `ipcm-demo-${fi}-${q}`, ts: qd.toISOString(), date, facility: f.facility, district: f.district, items: mi,
-          level: f.level, ownership: f.ownership, assessType: fi === 0 ? 'Internal (self-assessment)' : 'External (support supervision)',
+          level: f.level, ownership: f.ownership, assessType: (fi + q) % 4 === 1 ? SELF_A : EXT,
           hhRate: Math.round(40 + p * 45 + (rnd() - 0.5) * 10), sdp, hhStations: Math.round(sdp * clamp(p + 0.1)), sdpBins: Math.round(sdp * clamp(p + 0.05)),
           monitored: ['Hand hygiene', 'Environmental cleaning'].filter(() => rnd() < p + 0.2),
           disposal: ['Incinerator', 'Placenta pit', 'Burn pit', 'Transported offsite for disposal'].filter((_, i) => rnd() < [0.5, 0.7, 0.4, 0.3][i])
         });
       }
 
-      const rec: HfqapRec = { id: `hfq-demo-${fi}-${q}`, ts: qd.toISOString(), date, facility: f.facility, district: f.district, items: {}, level: f.level, ownership: f.ownership, assessType: fi === 0 ? 'Internal (self-assessment)' : 'External (district or regional support supervision)', notMet: [] };
+      const rec: HfqapRec = { id: `hfq-demo-${fi}-${q}`, ts: qd.toISOString(), date, facility: f.facility, district: f.district, items: {}, level: f.level, ownership: f.ownership, assessType: (fi + q) % 3 === 0 ? SELF_A : 'External (district or regional support supervision)', notMet: [] };
       const lk = levelKey(f.level);
       const priv = /Private/.test(f.ownership);
       const r = rec as unknown as Record<string, unknown>;

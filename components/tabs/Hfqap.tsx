@@ -6,6 +6,7 @@ import type { TabProps } from './shared';
 import { HFQAP_M5_PARTS, HFQAP_MODULES, HFQAP_STANDARDS, STAR_BANDS } from '@/lib/catalogue';
 import { axisTooltip, barSeries, categoryAxis, FONT, grid, hBarSeries, heatCell, heatVisualMap, legend, lineSeries, pctAxis, tooltip, valueAxis, type Opt } from '@/lib/chart';
 import { fmtDate, fmtPct, latestBy, mean, quarterKey } from '@/lib/format';
+import { assessmentKind } from '@/lib/filters';
 import { context, ordinal5, pair, palette } from '@/lib/palette';
 import { levelKey, scoreHfqap } from '@/lib/scoring';
 import type { HfqapRec } from '@/lib/types';
@@ -48,7 +49,7 @@ export default function Hfqap({ data, all, forms, focus }: TabProps) {
         label: { show: true, position: 'right', color: palette.inkSoft, fontFamily: FONT, fontSize: 11, formatter: (p: { value: number; data: { star: number } }) => `${p.value}%  ★${p.data.star}` }
       })]
     };
-    return { option, sorted, height: Math.max(240, 50 + sorted.length * 32), table: { columns: ['Facility', 'Level', 'District', 'Date', 'Criteria met', 'Expected', 'Score (%)', 'Star'], rows: sorted.slice().reverse().map((l) => [l.rec.facility, l.rec.level, l.rec.district, fmtDate(l.rec.date), l.s.total, l.s.expected, Math.round(l.s.pct ?? 0), l.s.star]) } };
+    return { option, sorted, height: Math.max(240, 50 + sorted.length * 32), table: { columns: ['Facility', 'Level', 'District', 'Date', 'Type of assessment', 'Criteria met', 'Expected', 'Score (%)', 'Star'], rows: sorted.slice().reverse().map((l) => [l.rec.facility, l.rec.level, l.rec.district, fmtDate(l.rec.date), assessmentKind(l.rec.assessType) || 'Not recorded', l.s.total, l.s.expected, Math.round(l.s.pct ?? 0), l.s.star]) } };
   }, [latest, facility]);
 
   const heat = useMemo(() => {

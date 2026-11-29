@@ -7,6 +7,8 @@ export interface Filters {
   district: string;
   facility: string;
   department: string;
+  /** Self-assessments, external assessments, or both (ALL). Applies to the facility assessment tools only. */
+  assessment: string;
   /** For 'calendar': the year (null means the current year) and the month, 1 to 12, or 0 for the whole year. */
   year: number | null;
   month: number;
@@ -21,7 +23,7 @@ export type PeriodFilter = Pick<Filters, 'preset' | 'year' | 'month' | 'fyStart'
 
 export const ALL = 'All';
 
-export const DEFAULT_FILTERS: Filters = { preset: 'last12', district: ALL, facility: ALL, department: ALL, year: null, month: 0, fyStart: null, from: null, to: null };
+export const DEFAULT_FILTERS: Filters = { preset: 'last12', district: ALL, facility: ALL, department: ALL, assessment: ALL, year: null, month: 0, fyStart: null, from: null, to: null };
 
 export const PRESETS: { id: Preset; label: string; group: 'quick' | 'choose' }[] = [
   { id: 'last3', label: 'Last 3 months', group: 'quick' },
@@ -102,8 +104,28 @@ export function windowFor(period: Preset | PeriodFilter, today = new Date()): { 
 
 const recDate = (r: BaseRec) => r.date || (r.ts ? r.ts.slice(0, 10) : null);
 
-export function applyFilters<T extends BaseRec>(rows: T[], f: Filters, deptField?: string, today = new Date()): T[] {
+/** The two kinds of assessment the dashboard separates (review of 29 Nov 2026). */
+export const SELF = 'Self-assessment';
+export const EXTERNAL = 'External assessment';
+export const ASSESSMENT_KINDS = [SELF, EXTERNAL];
+/** The tools whose entries say whether they were a self-assessment or an external assessment. */
+export const ASSESSED_TOOLS = ['fives', 'hh', 'ipcBasic', 'ipcMoh', 'hfqap'] as const;
+
+/**
+ * The kind of assessment from the form's answer: "Internal (self-assessment)" is a self-assessment; "External (...)" and
+ * "National assessment" are external. Entries made before the question was asked have none.
+ */
+export function assessmentKind(answer?: string | null): string | null {
+  const a = (answer || '').trim();
+  if (!a) return null;
+  if (/self|internal/i.test(a)) return SELF;
+  if (/external|national|supervision/i.test(a)) return EXTERNAL;
+  return null;
+}
+
+export function applyFilters<T extends BaseRec>(rows: T[], f: Filters, deptField?: string, today = new Date(), assessed = false): T[] {
   const w = windowFor(f, today);
+  const kind = f.assessment || ALL;
   return rows.filter((r) => {
     const d = recDate(r);
     if (w.from && (!d || d < w.from)) return false;
@@ -111,6 +133,7 @@ export function applyFilters<T extends BaseRec>(rows: T[], f: Filters, deptField
     if (f.district !== ALL && r.district !== f.district) return false;
     if (f.facility !== ALL && r.facility !== f.facility) return false;
     if (deptField && f.department !== ALL && (r as unknown as Record<string, unknown>)[deptField] !== f.department) return false;
+    if (assessed && kind !== ALL && assessmentKind((r as { assessType?: string | null }).assessType) !== kind) return false;
     return true;
   });
 }
@@ -118,11 +141,11 @@ export function applyFilters<T extends BaseRec>(rows: T[], f: Filters, deptField
 export function filterDataset(data: Dataset, f: Filters, today = new Date()): Dataset {
   return {
     hsr: applyFilters(data.hsr, f, 'department', today),
-    fives: applyFilters(data.fives, f, 'department', today),
-    hh: applyFilters(data.hh, f, 'ward', today),
-    ipcBasic: applyFilters(data.ipcBasic, f, undefined, today),
-    ipcMoh: applyFilters(data.ipcMoh, f, undefined, today),
-    hfqap: applyFilters(data.hfqap, f, undefined, today),
+    fives: applyFilters(data.fives, f, 'department', today, true),
+    hh: applyFilters(data.hh, f, 'ward', today, true),
+    ipcBasic: applyFilters(data.ipcBasic, f, undefined, today, true),
+    ipcMoh: applyFilters(data.ipcMoh, f, undefined, today, true),
+    hfqap: applyFilters(data.hfqap, f, undefined, today, true),
     // Journal entries are filtered at project level on the QI Journal page, so every month stays in each journal.
     qij: data.qij,
     // A collaborative spans several facilities: its facilities and projects are narrowed on the Collaboratives page.
@@ -179,6 +202,9 @@ const intIn = (v: string | null, lo: number, hi: number) => (v && /^\d+$/.test(v
 export function filtersFromSearch(search: string): Partial<Filters> & Pick<Filters, 'district' | 'facility'> {
   const q = new URLSearchParams(search);
   const out: Partial<Filters> & Pick<Filters, 'district' | 'facility'> = { district: fromAddress(q.get('district')), facility: fromAddress(q.get('facility')) };
+  const kind = q.get('assessment');
+  if (kind === 'self') out.assessment = SELF;
+  if (kind === 'external') out.assessment = EXTERNAL;
   const preset = q.get('period') as Preset | null;
   if (!preset || !PRESETS.some((p) => p.id === preset)) return out;
   out.preset = preset;
@@ -195,7 +221,7 @@ export function filtersFromSearch(search: string): Partial<Filters> & Pick<Filte
   return out;
 }
 
-/** The query string for the period, district and facility ('' for the defaults: the last 12 months and the whole region). */
+/** The query string for the period, district, facility and type of assessment ('' for the defaults: the last 12 months, the whole region, both types). */
 export function searchFromFilters(partial: Partial<Filters>): string {
   const f = { ...DEFAULT_FILTERS, ...partial };
   const q = new URLSearchParams();
@@ -207,6 +233,8 @@ export function searchFromFilters(partial: Partial<Filters>): string {
   }
   if (f.district !== ALL) q.set('district', f.district);
   if (f.facility !== ALL) q.set('facility', f.facility);
+  if (f.assessment === SELF) q.set('assessment', 'self');
+  if (f.assessment === EXTERNAL) q.set('assessment', 'external');
   const s = q.toString();
   return s ? `?${s}` : '';
 }
