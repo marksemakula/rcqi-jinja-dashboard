@@ -6,14 +6,20 @@ import type { TabProps } from './shared';
 import { BASIC_IPC_DOMAINS, MOH_IPC_AREAS, PPE_ITEMS } from '@/lib/catalogue';
 import { categoryAxis, FONT, grid, hBarSeries, legend, lineSeries, pctAxis, tooltip, valueAxis, axisTooltip, type Opt } from '@/lib/chart';
 import { fmtDate, fmtPct, latestBy, mean, quarterKey } from '@/lib/format';
-import { assessmentKind } from '@/lib/filters';
+import { ALL, assessmentKind, filterDataset } from '@/lib/filters';
+import SelfExternalCard from '../SelfExternal';
+import { compareByFacility, compareHandHygiene } from '@/lib/compare';
 import { pair, palette, rag as ragColour } from '@/lib/palette';
 import { scoreBasicIpc, scoreMohIpc, type Rag } from '@/lib/scoring';
 
 const RAG_VALUE: Record<Rag, number> = { Red: 1, Amber: 2, Green: 3 };
 const RAG_LETTER = ['', 'R', 'A', 'G'];
 
-export default function Ipc({ data, all, forms, focus }: TabProps) {
+export default function Ipc({ data, all, filters, forms, focus }: TabProps) {
+  // Both kinds of assessment, whatever the Type of assessment filter, for the self against external comparison.
+  const both = useMemo(() => filterDataset(all, { ...filters, assessment: ALL }), [all, filters]);
+  const basicVersus = useMemo(() => compareByFacility(both.ipcBasic, (r) => scoreBasicIpc(r).pct), [both.ipcBasic]);
+  const mohVersus = useMemo(() => compareByFacility(both.ipcMoh, (r) => scoreMohIpc(r).pct), [both.ipcMoh]);
   const [view, setView] = useState<'basic' | 'moh'>('basic');
   const [drawer, setDrawer] = useState<string | null>(null);
   const [mohFacility, setMohFacility] = useState<string>('All');
@@ -208,6 +214,7 @@ export default function Ipc({ data, all, forms, focus }: TabProps) {
               onClick={(p) => { const f = matrix.facilities[(p.value as number[])[1]]; if (f) setDrawer(f); }} />
             <ChartCard span={2} title="Average score by standard" subtitle="Lowest standards first. Lighter bar: linen, which is not a core standard." option={domainAvg.option} table={domainAvg.table} height={380} empty={basicEmpty} />
             <ChartCard title="Average core score by quarter" subtitle="All facilities, Uganda financial year quarters." option={basicTrend.option} table={basicTrend.table} height={380} empty={basicEmpty} />
+            <SelfExternalCard rows={basicVersus} score="Core score" countLabel="assessment" perFacilityNote="Core standards score (Yes answers among those that apply): the latest self-assessment and the latest external assessment of each facility" />
           </div>
         </>
       ) : (
@@ -226,6 +233,7 @@ export default function Ipc({ data, all, forms, focus }: TabProps) {
             <ChartCard span={2} title="PPE available at the time of assessment" subtitle="Item B8 of the tool, by facility." option={ppe.option} table={ppe.table} height={Math.max(240, 150 + mohScores.length * 32)} empty={mohEmpty} />
             <ChartCard title="Infectious waste disposal" subtitle="Methods in use (a facility may use several)." option={disposal.option} table={disposal.table} height={260} empty={mohEmpty} />
             <ChartCard span={3} title="Hand hygiene stations and colour-coded bins" subtitle="Share of service delivery points covered, by facility." option={coverage.option} table={coverage.table} height={coverage.height} empty={mohEmpty || coverage.empty} emptyText="Service point counts have not been recorded yet." />
+            <SelfExternalCard rows={mohVersus} score="Overall score" countLabel="assessment" perFacilityNote="Overall score on the MoH IPC tool: the latest self-assessment and the latest external assessment of each facility" />
           </div>
         </>
       )}

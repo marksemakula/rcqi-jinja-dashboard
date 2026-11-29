@@ -9,6 +9,9 @@ import { fmtInt, fmtPct, monthKey, monthRange, shortMonth } from '@/lib/format';
 import { pair, palette } from '@/lib/palette';
 import { cadreGroup, hhMoments, hhTotals } from '@/lib/scoring';
 import type { HhRec } from '@/lib/types';
+import { ALL, filterDataset } from '@/lib/filters';
+import SelfExternalCard from '../SelfExternal';
+import { compareByFacility, compareHandHygiene } from '@/lib/compare';
 
 type Group = 'cadre' | 'profCat' | 'ward' | 'deptType' | 'period';
 const GROUPS: { id: Group; label: string }[] = [
@@ -21,7 +24,10 @@ const GROUPS: { id: Group; label: string }[] = [
 
 const groupKey = (r: HhRec, g: Group) => (g === 'cadre' ? cadreGroup(r.profCat) : ((r as unknown as Record<string, unknown>)[g] as string) || 'Not stated');
 
-export default function HandHygiene({ data, forms }: TabProps) {
+export default function HandHygiene({ data, all, filters, forms }: TabProps) {
+  // Both kinds of assessment, whatever the Type of assessment filter, for the self against external comparison.
+  const both = useMemo(() => filterDataset(all, { ...filters, assessment: ALL }), [all, filters]);
+  const versus = useMemo(() => compareHandHygiene(both.hh), [both.hh]);
   const [target, setTarget] = useState(80);
   const [group, setGroup] = useState<Group>('cadre');
   const rows = data.hh;
@@ -122,6 +128,7 @@ export default function HandHygiene({ data, forms }: TabProps) {
         <ChartCard title="Compliance by moment" subtitle="Actions per indication for each of the five moments." option={moments.option} table={moments.table} empty={empty || moments.empty} emptyText={empty ? emptyText : 'Moment breakdowns have not been recorded yet.'} height={320} />
         <ChartCard span={2} title={`Compliance by ${GROUPS.find((g) => g.id === group)!.label.toLowerCase()}`} subtitle="Darker bars meet the target. Change the grouping above the charts." option={byGroup.option} table={byGroup.table} empty={empty} emptyText={emptyText} height={byGroup.height} />
         <ChartCard title="Hand rub and hand wash" subtitle="Actions performed each month by method." option={mix.option} table={mix.table} empty={empty} emptyText={emptyText} height={280} />
+        <SelfExternalCard rows={versus} score="Compliance" countLabel="session" perFacilityNote="Hand hygiene compliance pooled over every observation session of each kind in the selected period (one session is too small to stand for a facility)" />
       </div>
       {!empty && tone && <p className="footnote"><StatusTag tone={tone} label={`Overall ${fmtPct(t.compliance)} against a ${target}% target`} /></p>}
     </div>

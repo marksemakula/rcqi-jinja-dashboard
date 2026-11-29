@@ -8,10 +8,16 @@ import { axisTooltip, categoryAxis, FONT, grid, hBarSeries, heatCell, heatVisual
 import { fmtDate, fmtPct, latestBy, mean, quarterKey } from '@/lib/format';
 import { context, pair, palette } from '@/lib/palette';
 import { scoreFiveS } from '@/lib/scoring';
+import { ALL, filterDataset } from '@/lib/filters';
+import SelfExternalCard from '../SelfExternal';
+import { compareByFacility, compareHandHygiene } from '@/lib/compare';
 
 const unitOf = (r: { facility?: string | null; department?: string | null }) => r.department || 'Not stated';
 
-export default function FiveS({ data, forms }: TabProps) {
+export default function FiveS({ data, all, filters, forms }: TabProps) {
+  // Both kinds of assessment, whatever the Type of assessment filter, for the self against external comparison.
+  const both = useMemo(() => filterDataset(all, { ...filters, assessment: ALL }), [all, filters]);
+  const versus = useMemo(() => compareByFacility(both.fives, (r) => scoreFiveS(r).pct, unitOf), [both.fives]);
   const [unit, setUnit] = useState('All');
   const latest = useMemo(() => latestBy(data.fives, (r) => `${r.facility}|${unitOf(r)}`).map((r) => ({ rec: r, s: scoreFiveS(r) })), [data.fives]);
   const units = useMemo(() => Array.from(new Set(latest.map((l) => unitOf(l.rec)))).sort(), [latest]);
@@ -118,6 +124,7 @@ export default function FiveS({ data, forms }: TabProps) {
           onClick={(p) => { const l = heat.sorted[(p.value as number[])[1]]; if (l) setUnit(unitOf(l.rec)); }} />
         <ChartCard title="Lowest scoring items" subtitle="Average across departments, as a share of the 3 mark maximum." option={items.option} table={items.table} height={Math.max(300, 110 + heat.sorted.length * 30)} empty={empty} emptyText={emptyText} />
         <ChartCard span={3} title="5S score by quarter" subtitle={unit === 'All' ? 'Hospital average. Choose a department to add its trend.' : `${unit} against the hospital average.`} option={trend.option} table={trend.table} height={280} empty={empty} emptyText={emptyText} />
+        <SelfExternalCard rows={versus} score="5S score" countLabel="department" perFacilityNote="5S score out of 54 as a percentage: for each kind, the average of the latest assessment of every department assessed" />
       </div>
     </div>
   );

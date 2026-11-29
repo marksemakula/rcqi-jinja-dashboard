@@ -6,14 +6,19 @@ import type { TabProps } from './shared';
 import { HFQAP_M5_PARTS, HFQAP_MODULES, HFQAP_STANDARDS, STAR_BANDS } from '@/lib/catalogue';
 import { axisTooltip, barSeries, categoryAxis, FONT, grid, hBarSeries, heatCell, heatVisualMap, legend, lineSeries, pctAxis, tooltip, valueAxis, type Opt } from '@/lib/chart';
 import { fmtDate, fmtPct, latestBy, mean, quarterKey } from '@/lib/format';
-import { assessmentKind } from '@/lib/filters';
+import { ALL, assessmentKind, filterDataset } from '@/lib/filters';
+import SelfExternalCard from '../SelfExternal';
+import { compareByFacility, compareHandHygiene } from '@/lib/compare';
 import { context, ordinal5, pair, palette } from '@/lib/palette';
 import { levelKey, scoreHfqap } from '@/lib/scoring';
 import type { HfqapRec } from '@/lib/types';
 
 const STAR_COLOURS = [palette.ag150, ...ordinal5];
 
-export default function Hfqap({ data, all, forms, focus }: TabProps) {
+export default function Hfqap({ data, all, filters, forms, focus }: TabProps) {
+  // Both kinds of assessment, whatever the Type of assessment filter, for the self against external comparison.
+  const both = useMemo(() => filterDataset(all, { ...filters, assessment: ALL }), [all, filters]);
+  const versus = useMemo(() => compareByFacility(both.hfqap, (r) => scoreHfqap(r).pct), [both.hfqap]);
   const [facility, setFacility] = useState('All');
   const [standard, setStandard] = useState<string | null>(null);
   useEffect(() => { if (focus) setFacility(focus); }, [focus]);
@@ -177,6 +182,7 @@ export default function Hfqap({ data, all, forms, focus }: TabProps) {
         </section>
         <ChartCard span={2} title={facility === 'All' ? 'Score history' : `Score history: ${facility}`} subtitle={facility === 'All' ? 'Regional average by quarter. Select a facility to see its own assessments. Shaded bands mark Stars 1, 3 and 5.' : 'All assessments on record for this facility. Shaded bands mark Stars 1, 3 and 5.'} option={trend.option} table={trend.table} height={280} empty={!trend.count} emptyText="No assessments on record." />
         <ChartCard title="Average score by district" subtitle="Latest assessment per facility." option={district.option} table={district.table} height={280} empty={empty} emptyText={emptyText} />
+        <SelfExternalCard rows={versus} score="Overall score" countLabel="assessment" perFacilityNote="Overall HFQAP score: the latest self-assessment and the latest external assessment of each facility (a national assessment counts as external)" />
       </div>
     </div>
   );
