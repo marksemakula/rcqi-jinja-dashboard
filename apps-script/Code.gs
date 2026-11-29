@@ -41,6 +41,12 @@ var RCQI = {
   mailName: 'MoH - Busoga RCQI',
   notifyTab: 'QI Notification List',
   notifyLogTab: 'QI Notification Log',
+  // Email alerts for every form submission (Mark, 29 Nov 2026). The addresses live on this tab of the private master
+  // sheet, never in this public code.
+  alertTab: 'CQI Alert List',
+  alertLogTab: 'CQI Alert Log',
+  // Daily digest of alerts held back by the email quota, at this hour (Kampala time).
+  alertDigestHour: 7,
   // Busoga facility list pulled from the DHIS2 test instance (hmis-tests.health.go.ug), kept in the public repository.
   facilitiesUrl: 'https://raw.githubusercontent.com/marksemakula/rcqi-jinja-dashboard/main/data/dhis2-busoga-facilities.json',
   facilitiesTab: 'DHIS2 Facilities'
@@ -957,6 +963,7 @@ function setupCQI() {
 
   writeReadMe_(SpreadsheetApp.openById(ss.getId()), links);
   setupNotifications();
+  setupSubmissionAlerts();
   ScriptApp.newTrigger('onRcqiFormSubmit').forSpreadsheet(ss.getId()).onFormSubmit().create();
   Logger.log('Setup complete.');
   showLinks();
@@ -1216,6 +1223,7 @@ function writeReadMe_(ss, links) {
     ['Privacy', 'Free text from the HSR and the assessment forms (descriptions, causes, comments), all names, phone numbers and email addresses stay in this sheet and are never sent to the dashboard. QI Journal narratives (objective, problem, changes and notes) are published on the dashboard QI Journal page; team names and email addresses are not. Entries in the QI Collaborative Register, including the name of the collaborative lead, are published on the QI Collaboratives page.'],
     ['QI collaboratives', 'Each collaborative is registered once in the QI Collaborative Register (the QI Collaboratives tab) and its later changes, such as approval, are recorded as updates. Registering one adds it at once to the collaborative question on QI project registration in the QI Journal; run refreshCollaboratives to rebuild the lists by hand.'],
     ['QI Journal notifications', 'Every QI Journal entry emails the project\'s team list (addresses from the registration and from any "Update the team email list" entries) and each person on the ' + RCQI.notifyTab + ' tab whose Active column is Yes and whose Facility is "All facilities" or the project\'s facility. Every send is recorded on the ' + RCQI.notifyLogTab + ' tab. A personal Gmail account can send to about 100 recipients a day.'],
+    ['Form submission alerts', 'Every submission of the other forms emails each person on the ' + RCQI.alertTab + ' tab whose Active column is Yes and whose Forms column is "All forms" (or blank) or names that form. The alert gives the form, the facility and district, whether it was a self-assessment or an external assessment, the main details and scores, and a link to the dashboard filtered to that facility; descriptions, causes, suggestions and other free text stay in this sheet. Alerts that would leave fewer than ' + ALERT_RESERVE_ + ' of the day\'s emails for the QI Journal wait on the ' + RCQI.alertLogTab + ' tab and go out together at ' + RCQI.alertDigestHour + ':00 the next morning. Every alert is recorded on the ' + RCQI.alertLogTab + ' tab. People on the alert list also receive the QI Journal notifications.'],
     ['DHIS2 facilities', 'Facility forms ask for the district first, then list that district\'s facilities from the ' + RCQI.facilitiesTab + ' tab (pulled from the DHIS2 test instance). On each submission the DHIS2 facility, DHIS2 district, DHIS2 UID and Facility match columns are filled. Names typed on the "not in the list" page are matched automatically; any marked "Please confirm" or "Not found" are corrected by choosing the facility in the DHIS2 facility column. The dashboard always uses that column when it is filled.'],
     ['', ''],
     ['Form', 'Share link']
@@ -1223,6 +1231,7 @@ function writeReadMe_(ss, links) {
   var formRow = rows.length;
   // A form added to the code but not yet created (addMissingForms) has no link yet and is listed once it exists.
   FORM_DEFS.forEach(function (def) { if (links[def.key]) rows.push([def.short, links[def.key].shortUrl]); });
+  sh.getRange(1, 1, rows.length + 1, 2).clearFormat();
   sh.getRange(1, 1, rows.length, 2).setValues(rows);
   sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).setFontFamily(RCQI.font);
   sh.getRange(1, 1).setFontSize(14).setFontWeight('bold').setFontColor(RCQI.headerColour);
@@ -1262,21 +1271,27 @@ function onRcqiFormSubmit(e) {
   }
   if (sheet.getName() === 'QI Collaboratives') {
     try { refreshCollaboratives(); } catch (err) { Logger.log('Collaborative lists not refreshed: ' + err); }
+    alertSubmission_(sheet, e.range.getRow(), tabDef);
     return;
   }
   if (sheet.getName() === 'QI Journal') {
     try { refreshJournalProjects(); } catch (err) { Logger.log('Project list not refreshed: ' + err); }
+    // The CQI Alert List receives the journal's own, fuller notification (see notifyJournalEntry_).
     try { notifyJournalEntry_(sheet, e.range.getRow()); } catch (err) { Logger.log('Notification failed: ' + err); }
     return;
   }
-  if (sheet.getName() !== 'HSR Reports') return;
+  if (sheet.getName() === 'HSR Reports') assignHsrReference_(sheet, e.range.getRow());
+  alertSubmission_(sheet, e.range.getRow(), tabDef);
+}
+
+/** Gives a new patient safety report its reference number (HSR-YYYY-NNNN) and the status Pending review. */
+function assignHsrReference_(sheet, row) {
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     var headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
     var refCol = headers.indexOf('Reference No.') + 1;
     var statusCol = headers.indexOf('QI Review Status') + 1;
-    var row = e.range.getRow();
     var props = PropertiesService.getScriptProperties();
     if (refCol > 0 && !sheet.getRange(row, refCol).getValue()) {
       var seq = Number(props.getProperty('HSR_SEQ') || '0') + 1;
@@ -2003,7 +2018,7 @@ function journalNotification_(def, values, rowNumber, coordRows, opts) {
   }
 
   var link = RCQI.dashboardUrl + '/dashboard#journal/' + encodeURIComponent(label);
-  var footer = 'You receive these emails because your address is on this project\'s team list or on the CQI coordinator list. ' +
+  var footer = 'You receive these emails because your address is on this project\'s team list, the CQI coordinator list or the CQI alert list. ' +
     'To be removed, ask the team leader to use "Update the team email list" in the QI Documentation Journal form, or contact the CQI coordinator.';
   var content = { headline: headline, title: title, facility: facility, intro: intro, facts: facts, link: link, formUrl: opts.formUrl || '', footer: footer, hasLogo: !!opts.hasLogo };
   return {
@@ -2023,25 +2038,29 @@ function renderEmailHtml_(c) {
   var rows = c.facts.map(function (f) {
     return '<tr><td style="width:36%;padding:9px 12px;border-top:1px solid #E7EADB;color:#6B7158;font-size:13px;vertical-align:top">' + esc_(f[0]) +
       '</td><td style="padding:9px 12px;border-top:1px solid #E7EADB;color:#1E2410;font-size:14px;line-height:1.5;vertical-align:top">' +
-      esc_(f[1]).replace(/\r?\n/g, '<br>') + '</td></tr>';
+      esc_(f[1]).replace(/\r?\n/g, '<br>') +
+      (f[2] ? '<br><a href="' + esc_(f[2]) + '" style="color:#4B5320;font-weight:700;font-size:13px">Open on the dashboard</a>' : '') + '</td></tr>';
   }).join('');
   var logo = c.hasLogo
     ? '<td style="padding-right:14px;vertical-align:middle"><img src="cid:arms" width="48" alt="Seal of the Ministry of Health, Republic of Uganda" style="display:block;width:48px;height:auto;border:0"></td>'
     : '';
-  var buttons = '<a href="' + esc_(c.link) + '" style="display:inline-block;background:#4B5320;color:#F4F5EC;text-decoration:none;padding:11px 18px;font-weight:700;font-size:14px;border-radius:0">Open the project journal</a>';
+  var buttons = '<a href="' + esc_(c.link) + '" style="display:inline-block;background:#4B5320;color:#F4F5EC;text-decoration:none;padding:11px 18px;font-weight:700;font-size:14px;border-radius:0">' + esc_(c.linkLabel || 'Open the project journal') + '</a>';
   if (c.formUrl) {
-    buttons += ' <a href="' + esc_(c.formUrl) + '" style="display:inline-block;background:#FFFFFF;color:#4B5320;text-decoration:none;padding:10px 17px;font-weight:700;font-size:14px;border:1px solid #4B5320;border-radius:0">Add a journal entry</a>';
+    buttons += ' <a href="' + esc_(c.formUrl) + '" style="display:inline-block;background:#FFFFFF;color:#4B5320;text-decoration:none;padding:10px 17px;font-weight:700;font-size:14px;border:1px solid #4B5320;border-radius:0">' + esc_(c.formLabel || 'Add a journal entry') + '</a>';
   }
+  var attention = c.attention
+    ? '<div style="margin:0 0 16px;padding:10px 14px;background:#FBF4E0;border-left:4px solid #C9971C;color:#1E2410;font-size:14px;line-height:1.5"><b>Please note:</b> ' + esc_(c.attention) + '</div>'
+    : '';
   return '<div style="margin:0;padding:24px 12px;background:#F4F5EC;font-family:Ubuntu,system-ui,sans-serif;color:#1E2410">' +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;margin:0 auto;border-collapse:collapse;background:#FFFFFF;border:1px solid #DCE0CC">' +
     '<tr><td style="background:#4B5320;padding:16px 24px"><table role="presentation" cellpadding="0" cellspacing="0"><tr>' + logo +
     '<td style="vertical-align:middle;font-family:Ubuntu,system-ui,sans-serif"><div style="color:#F4F5EC;font-size:18px;font-weight:700">' + RCQI.brand + '</div>' +
-    '<div style="color:#E3E7D1;font-size:13px">QI Documentation Journal</div></td></tr></table></td></tr>' +
+    '<div style="color:#E3E7D1;font-size:13px">' + esc_(c.subtitle || 'QI Documentation Journal') + '</div></td></tr></table></td></tr>' +
     '<tr><td style="padding:24px;font-family:Ubuntu,system-ui,sans-serif">' +
     '<div style="color:#6F823B;font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase">' + esc_(c.headline) + '</div>' +
     '<div style="color:#1E2410;font-size:20px;font-weight:700;margin:6px 0 2px">' + esc_(c.title) + '</div>' +
     '<div style="color:#4A5136;font-size:14px">' + esc_(c.facility) + '</div>' +
-    '<p style="color:#1E2410;font-size:14px;line-height:1.55;margin:16px 0">' + esc_(c.intro) + '</p>' +
+    '<p style="color:#1E2410;font-size:14px;line-height:1.55;margin:16px 0">' + esc_(c.intro) + '</p>' + attention +
     (rows ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border-bottom:1px solid #E7EADB;margin:0 0 20px">' + rows + '</table>' : '') +
     '<div>' + buttons + '</div></td></tr>' +
     '<tr><td style="padding:14px 24px;background:#F4F5EC;color:#6B7158;font-size:12px;line-height:1.5;font-family:Ubuntu,system-ui,sans-serif">' + esc_(c.footer) + '</td></tr>' +
@@ -2049,10 +2068,11 @@ function renderEmailHtml_(c) {
 }
 
 function renderEmailText_(c) {
-  var lines = [RCQI.brand + ': QI Documentation Journal', '', c.headline, c.title + ' (' + c.facility + ')', '', c.intro, ''];
-  c.facts.forEach(function (f) { lines.push(f[0] + ': ' + f[1]); });
-  lines.push('', 'Open the project journal: ' + c.link);
-  if (c.formUrl) lines.push('Add a journal entry: ' + c.formUrl);
+  var lines = [RCQI.brand + ': ' + (c.subtitle || 'QI Documentation Journal'), '', c.headline, c.title + ' (' + c.facility + ')', '', c.intro, ''];
+  if (c.attention) lines.push('Please note: ' + c.attention, '');
+  c.facts.forEach(function (f) { lines.push(f[0] + ': ' + f[1] + (f[2] ? ' (' + f[2] + ')' : '')); });
+  lines.push('', (c.linkLabel || 'Open the project journal') + ': ' + c.link);
+  if (c.formUrl) lines.push((c.formLabel || 'Add a journal entry') + ': ' + c.formUrl);
   lines.push('', c.footer);
   return lines.join('\n');
 }
@@ -2124,6 +2144,8 @@ function notifyJournalEntry_(sheet, rowNumber) {
     list ? list.getDataRange().getValues() : [[]],
     { tz: RCQI.timezone, formUrl: links.qij ? links.qij.shortUrl : '', hasLogo: !!logo, directory: facilityDirectory_(ss) });
   if (!msg) return;
+  var alerts = ss.getSheetByName(RCQI.alertTab);
+  if (alerts) msg.recipients = union_(msg.recipients, alertRecipients_(alerts.getDataRange().getValues(), defByKey_('qij')));
   var result = sendJournalNotification_(msg, mailApp_(), logo);
   logNotification_(ss, msg, result);
   Logger.log(msg.subject + ': ' + result.status + ' (' + result.sent.length + ' sent)');
@@ -2157,6 +2179,367 @@ function sendTestNotification() {
   var ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID'));
   logNotification_(ss, msg, { sent: result.sent, failed: result.failed, skipped: result.skipped, status: 'Test: ' + result.status });
   Logger.log('TEST NOTIFICATION: ' + result.status + ' to ' + result.sent.length + ' recipient(s). Remaining daily quota: ' + MailApp.getRemainingDailyQuota());
+}
+
+/* ------------------------------------------------------------------------ */
+/* Form submission alerts (Mark, 29 Nov 2026)                                */
+/* ------------------------------------------------------------------------ */
+
+/**
+ * Every form submission emails the people on the CQI Alert List tab (Active Yes; Forms "All forms" or the forms they
+ * follow). A personal Gmail account may email about 100 recipients a day, so each alert goes out at once only while
+ * ALERT_RESERVE_ of the day's quota would remain for the QI Journal notifications; the rest wait on the CQI Alert Log
+ * and go out together in a digest at RCQI.alertDigestHour the next morning.
+ */
+var ALERT_RESERVE_ = 20;
+var ALERT_QUEUED_ = 'Queued for the daily digest';
+/** The dashboard page for each form. */
+var ALERT_PAGE_ = { hsr: 'safety', fives: 'fives', hh: 'hand', ipcBasic: 'ipc', ipcMoh: 'ipc', hfqap: 'hfqap', qij: 'journal', collab: 'collaboratives', aci: 'rcsfi' };
+/** The forms that ask "Type of assessment". */
+var ASSESSED_FORMS_ = ['fives', 'hh', 'ipcBasic', 'ipcMoh', 'hfqap'];
+
+/** A form timestamp (ISO, UTC) as Kampala time (UTC+3 all year), e.g. "29 November 2026, 19:46". */
+function fmtKampalaTime_(iso) {
+  var t = Date.parse(String(iso || ''));
+  if (isNaN(t)) return '';
+  var d = new Date(t + 3 * 3600 * 1000);
+  var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+  return d.getUTCDate() + ' ' + MONTH_NAMES_[d.getUTCMonth()] + ' ' + d.getUTCFullYear() + ', ' + pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes());
+}
+
+/** Self-assessment or external assessment from the form's answer, as the dashboard reads it ('' when neither). */
+function assessmentKind_(answer) {
+  var a = String(answer || '').trim();
+  if (!a) return '';
+  if (/self|internal/i.test(a)) return 'Self-assessment';
+  if (/external|national|supervision/i.test(a)) return 'External assessment';
+  return '';
+}
+
+/** "External assessment (district or regional support supervision)" from the kind and the answer given. */
+function assessmentDetail_(kind, answer) {
+  var a = String(answer || '').trim();
+  var inner = (a.match(/^(?:Internal|External)\s*\((.+)\)$/i) || [])[1] || a;
+  return !inner || inner.toLowerCase() === kind.toLowerCase() ? kind : kind + ' (' + inner.charAt(0).toLowerCase() + inner.slice(1) + ')';
+}
+
+/** Whether a Forms cell ("All forms", blank, or names, keys or tabs separated by commas) includes a form. */
+function alertFormMatches_(cell, def) {
+  var t = String(cell || '').trim().toLowerCase();
+  if (!t || t === 'all' || t === 'all forms') return true;
+  var names = [def.key, def.short, def.tab, def.title].map(function (x) { return String(x || '').toLowerCase(); });
+  return t.split(/[,;\n]+/).some(function (part) {
+    var p = part.trim();
+    return p && names.some(function (n) { return n === p || n.indexOf(p) === 0; });
+  });
+}
+
+/** Active alert recipients for a form from the CQI Alert List tab (header row plus rows). */
+function alertRecipients_(rows, def) {
+  if (!rows || rows.length < 2) return [];
+  var head = rows[0].map(function (h) { return String(h).trim().toLowerCase(); });
+  var ce = head.indexOf('email'), cf = head.indexOf('forms'), ca = head.indexOf('active');
+  if (ce < 0) return [];
+  var out = [];
+  rows.slice(1).forEach(function (r) {
+    if ((ca < 0 ? 'yes' : String(r[ca]).trim().toLowerCase()) !== 'yes') return;
+    if (cf >= 0 && !alertFormMatches_(r[cf], def)) return;
+    out = union_(out, splitEmails_(r[ce]));
+  });
+  return out;
+}
+
+/** The scored item codes of a form: its grid rows and coded questions (for 5S, LD1 to ST3). */
+function itemCodes_(def) {
+  var codes = [];
+  def.items.forEach(function (it) {
+    if (it.type === 'grid') it.rows.forEach(function (r) { codes.push(r.code); });
+    else if (it.code) codes.push(it.code);
+  });
+  return codes;
+}
+
+/** 5S scores as the dashboard counts them: every item 0 to 3 (a blank counts 0), the total out of 54 and each domain. */
+function fiveSScore_(items, def) {
+  var codes = itemCodes_(def);
+  var domains = [['LD', 'Leadership'], ['SO', 'Sort'], ['SE', 'Set'], ['SH', 'Shine'], ['ST', 'Standardise']].map(function (d) {
+    var own = codes.filter(function (k) { return new RegExp('^' + d[0] + '\\d+$').test(k); });
+    var score = own.reduce(function (a, k) { var v = Number((items || {})[k]); return a + (isNaN(v) ? 0 : Math.max(0, Math.min(3, v))); }, 0);
+    return { name: d[1], score: score, max: own.length * 3 };
+  });
+  var total = domains.reduce(function (a, d) { return a + d.score; }, 0);
+  var max = domains.reduce(function (a, d) { return a + d.max; }, 0);
+  return { domains: domains, total: total, max: max, pct: max ? total / max * 100 : null };
+}
+
+function alertQuery_(rec, kind) {
+  var q = [];
+  if (rec.district) q.push('district=' + encodeURIComponent(rec.district));
+  if (rec.facility) q.push('facility=' + encodeURIComponent(rec.facility));
+  if (kind === 'Self-assessment') q.push('assessment=self');
+  if (kind === 'External assessment') q.push('assessment=external');
+  return q.length ? '?' + q.join('&') : '';
+}
+
+/**
+ * Builds the alert for one submission. Pure: header and row are the form tab's header row and the submitted row,
+ * alertRows the CQI Alert List tab. Returns null when the row cannot be read.
+ */
+function submissionAlert_(def, header, row, alertRows, opts) {
+  opts = opts || {};
+  var values = [header, row];
+  var records = applyFacilityMapping_(def, values, parseValues_(def, values, opts.tz || RCQI.timezone, { includePrivate: true }).records, opts.directory || []);
+  var rec = records[0];
+  if (!rec) return null;
+  var facts = [];
+  var add = function (k, v) {
+    if (Object.prototype.toString.call(v) === '[object Array]') v = v.join(', ');
+    if (v !== null && v !== undefined && String(v).trim() !== '') facts.push([k, String(v)]);
+  };
+  var facility = String(rec.facility || 'Facility not recorded').trim();
+  var kind = ASSESSED_FORMS_.indexOf(def.key) > -1 ? assessmentKind_(rec.assessType) : '';
+  var when = fmtDate_(rec.date);
+  var headline = def.short + (kind ? ': ' + kind.toLowerCase() : '');
+  var intro = 'A new ' + def.short + ' has been submitted' + (kind ? ' as an ' + (kind === 'Self-assessment' ? 'internal self-assessment' : 'external assessment') : '') + ' for ' + facility + '.';
+  var attention = '';
+  add('Form', def.short);
+  if (kind || ASSESSED_FORMS_.indexOf(def.key) > -1) add('Type of assessment', kind ? assessmentDetail_(kind, rec.assessType) : 'Not recorded');
+  add('Health facility', facility);
+  add('District', rec.district);
+  if (rec.facilityMatch === 'review') add('DHIS2 match', 'Name typed, to be confirmed by a coordinator' + (rec.facilitySuggestion ? ' (closest DHIS2 facility: ' + rec.facilitySuggestion + ')' : ''));
+  if (rec.facilityMatch === 'unmatched') add('DHIS2 match', 'Name typed; not yet matched to a DHIS2 facility');
+
+  if (def.key === 'hsr') {
+    headline = 'Patient safety report' + (rec.ref ? ' ' + rec.ref : '');
+    intro = 'A near miss or adverse event has been reported at ' + facility + '.';
+    add('Reference', rec.ref); add('Date of occurrence', when); add('Timeframe', rec.timeframe); add('Department or unit', rec.department);
+    add('Reporter cadre', rec.cadre); add('Location', rec.location); add('Who was harmed or at risk', rec.harmed);
+    add('Category', rec.category); add('Type of event', rec.eventType); add('Outcome', rec.outcome);
+    if (/with harm/i.test(String(rec.outcome || '')) && !/without harm/i.test(String(rec.outcome || ''))) attention = 'This adverse event caused harm. Please make sure the QI Committee reviews it promptly.';
+    add('Description', 'Kept in the master sheet (HSR Reports tab) for the QI Committee.');
+  } else if (def.key === 'fives') {
+    var f = fiveSScore_(rec.items, def);
+    add('Date of assessment', when); add('Department or unit', rec.department); add('Evaluator', rec.evaluator);
+    if (f.max) add('5S score', f.total + ' of ' + f.max + ' (' + fmtPct_(f.pct) + ')');
+    f.domains.forEach(function (d) { if (d.max) add(d.name, d.score + ' of ' + d.max); });
+  } else if (def.key === 'hh') {
+    var opp = Number(rec.opp) || 0, hr = Number(rec.hr) || 0, hw = Number(rec.hw) || 0;
+    var actions = Math.min(opp, hr + hw);
+    add('Date of observation', when); add('Ward or unit', rec.ward); add('Observation period', rec.period); add('Observer', rec.observer);
+    add('Professional category', rec.profCat); add('Session duration', rec.duration ? rec.duration + ' minutes' : '');
+    add('Opportunities', opp); add('Hand rub actions', hr); add('Hand wash actions', hw);
+    if (opp) add('Compliance', fmtPct_(actions / opp * 100) + ' (' + actions + ' of ' + opp + ' opportunities)');
+  } else if (def.key === 'ipcBasic') {
+    add('Date of assessment', when); add('Assessor', rec.assessor); add('Type of facility', rec.facType); add('Ownership', rec.ownership);
+    add('Bed capacity', rec.beds); add('Person in charge', rec.inCharge);
+    add('Scores', 'The RAG rating of each standard and the core score are on the dashboard.');
+  } else if (def.key === 'ipcMoh') {
+    add('Date of assessment', when); add('Assessor', rec.assessor); add('Facility level', rec.level); add('Ownership', rec.ownership);
+    add('IPC focal person', rec.focalPerson);
+    add('Scores', 'The score for each thematic area and the overall score are on the dashboard.');
+  } else if (def.key === 'hfqap') {
+    var met = ['s_m1', 's_m2', 's_m3', 's_m4', 's_m5a', 's_m5b', 's_m5c', 's_m5d', 's_m6', 's_m7', 's_m8', 's_m9', 's_m10']
+      .reduce(function (a, k) { var v = Number(rec[k]); return a + (isNaN(v) ? 0 : v); }, 0);
+    add('Date of assessment', when); add('Facility level', rec.level); add('Ownership', rec.ownership);
+    add('Supervisors', rec.supervisors); add('Facility in-charge', rec.inCharge);
+    add('Criteria met', met + ' across all modules (the score and star rating for the facility level are on the dashboard)');
+    var notMet = (rec.notMet || []).length;
+    if (notMet) add('Standards not met', notMet);
+  } else if (def.key === 'collab') {
+    var upd = /^update/i.test(String(rec.entryType || ''));
+    headline = upd ? 'QI collaborative updated' : 'QI collaborative registered';
+    facility = String((upd ? rec.collaborative : rec.name) || 'Collaborative').trim();
+    intro = upd ? 'The status of a QI collaborative has been updated.' : 'A new QI collaborative has been registered.';
+    facts = [['Form', def.short], ['Entry', String(rec.entryType || '')]];
+    if (upd) { add('Collaborative', rec.collaborative); add('New status', rec.newStatus); add('Notes', rec.updateNotes); add('New charter link', rec.newCharter); }
+    else { add('Collaborative', rec.name); add('Status', rec.status); add('Lead', rec.lead); add('Secretariat', rec.secretariat); add('Aim', rec.aim); add('Main indicator', rec.indicator); add('Target', rec.target !== null && rec.target !== undefined && rec.target !== '' ? rec.target + '%' : ''); add('Participating facilities', rec.plannedFacilities); }
+  } else if (def.key === 'aci') {
+    var codes = ['Q1a', 'Q1b', 'Q1c', 'Q1d', 'Q1e', 'Q1f', 'Q1g', 'Q1h'];
+    var good = codes.filter(function (k) { return /^(Excellent|Good)$/.test(String(rec.items[k] || '')); }).length;
+    var low = def.items.filter(function (it) { return it.key === 'g_aci'; })[0].rows
+      .filter(function (r) { return /^(Fair|Poor)$/.test(String(rec.items[r.code] || '')); })
+      .map(function (r) { return r.text + ' (' + rec.items[r.code] + ')'; });
+    headline = 'Assisted Client Interview recorded';
+    intro = 'A client interview (Routine Client Satisfaction Feedback) has been recorded at ' + facility + '.';
+    add('Date of interview', when); add('Service unit', rec.serviceUnit); add('Client', [rec.sex, rec.age !== null && rec.age !== undefined && rec.age !== '' ? rec.age + ' years' : ''].filter(String).join(', '));
+    add('Satisfied overall', rec.overall); add('Aspects rated Good or Excellent', good + ' of 8');
+    if (low.length) add('Rated Fair or Poor', low.join('; '));
+    add('Cost of the services', rec.cost); add('Paid money without a receipt', rec.bribe); add('Told and asked permission', rec.informed);
+    if (String(rec.bribe) === 'Yes') attention = 'The client reported paying money without a receipt. Please follow this up with the facility.';
+    add('Suggestion for improvement', 'Kept in the master sheet (' + def.tab + ' tab) for the facility team.');
+  }
+  add('Submitted', fmtKampalaTime_(rec.ts));
+
+  var link = RCQI.dashboardUrl + '/dashboard' + (def.key === 'collab' ? '' : alertQuery_(rec, kind)) + '#' + (ALERT_PAGE_[def.key] || 'overview');
+  var footer = 'You receive these alerts because your address is on the ' + RCQI.alertTab + ' tab of the CQI master sheet. To stop them, ask the CQI secretariat to set Active to No.';
+  var subject = '[CQI] ' + headline + ' | ' + facility + (when ? ', ' + when : '');
+  var content = { subtitle: 'Form submission alert', headline: headline, title: def.short, facility: facility + (rec.district && def.key !== 'collab' ? ', ' + rec.district : ''),
+    intro: intro, attention: attention, facts: facts, link: link, linkLabel: 'Open on the dashboard', footer: footer, hasLogo: !!opts.hasLogo };
+  return {
+    form: def.short, facility: facility, kind: kind, headline: headline, label: def.short + ': ' + facility, subject: subject,
+    summary: headline + (when ? ', ' + when : '') + (attention ? '. ' + attention : ''), link: link, facts: facts,
+    recipients: alertRecipients_(alertRows, def), html: renderEmailHtml_(content), text: renderEmailText_(content)
+  };
+}
+
+/** Sends the alert now while ALERT_RESERVE_ of the daily quota would remain, otherwise leaves it for the digest. */
+function deliverAlert_(msg, mailer, logo, reserve) {
+  if (!msg || !msg.recipients.length) return { sent: [], failed: [], skipped: [], status: 'No recipients' };
+  var quota = Number(mailer.quota());
+  if (quota - msg.recipients.length < (reserve === undefined ? ALERT_RESERVE_ : reserve)) {
+    return { sent: [], failed: [], skipped: msg.recipients.slice(), status: ALERT_QUEUED_, queued: true };
+  }
+  return sendJournalNotification_(msg, mailer, logo);
+}
+
+/** Called by the submit trigger after each submission (the QI Journal has its own notification). */
+function alertSubmission_(sheet, rowNumber, def) {
+  if (!def) return;
+  try {
+    var ss = sheet.getParent();
+    var list = ss.getSheetByName(RCQI.alertTab);
+    if (!list) return;
+    var lastCol = sheet.getLastColumn();
+    var header = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+    var row = sheet.getRange(rowNumber, 1, 1, lastCol).getValues()[0];
+    var logo = fetchLogo_(RCQI.emailLogoUrl);
+    var msg = submissionAlert_(def, header, row, list.getDataRange().getValues(), { tz: RCQI.timezone, hasLogo: !!logo, directory: facilityDirectory_(ss) });
+    if (!msg) return;
+    var result = deliverAlert_(msg, mailApp_(), logo);
+    logAlert_(ss, msg, result);
+    Logger.log(msg.subject + ': ' + result.status + ' (' + result.sent.length + ' sent)');
+  } catch (err) {
+    Logger.log('Submission alert failed: ' + err);
+  }
+}
+
+function logAlert_(ss, msg, result) {
+  var log = ss.getSheetByName(RCQI.alertLogTab);
+  if (!log) return;
+  log.appendRow([new Date(), msg.form, msg.facility, msg.kind || '', msg.summary, msg.link,
+    result.queued ? msg.recipients.join(', ') : result.sent.join(', '),
+    result.status + (result.failed.length ? ': ' + result.failed.join('; ') : '') + (!result.queued && result.skipped.length ? ' (' + result.skipped.join(', ') + ')' : '')]);
+}
+
+/**
+ * The digest of queued alerts for one recipient. Pure: queued is a list of { form, facility, kind, summary, link, at }.
+ */
+function alertDigest_(queued, opts) {
+  opts = opts || {};
+  var facts = queued.map(function (q) {
+    return [q.form + ': ' + q.facility, q.summary + (q.at ? '\nSubmitted ' + q.at : ''), q.link];
+  });
+  var n = queued.length;
+  var headline = n + ' form submission' + (n === 1 ? '' : 's') + ' not yet alerted';
+  var content = { subtitle: 'Daily digest of form submissions', headline: headline, title: 'Form submissions held back by the daily email limit', facility: 'Busoga Region',
+    intro: 'These submissions arrived after the day\'s email allowance for alerts was used. Each line gives the form, facility and main details, with a link to the dashboard.',
+    facts: facts, link: RCQI.dashboardUrl + '/dashboard', linkLabel: 'Open the dashboard',
+    footer: 'You receive these alerts because your address is on the ' + RCQI.alertTab + ' tab of the CQI master sheet. To stop them, ask the CQI secretariat to set Active to No.', hasLogo: !!opts.hasLogo };
+  return { subject: '[CQI] ' + headline, html: renderEmailHtml_(content), text: renderEmailText_(content), headline: headline };
+}
+
+/** Time trigger, daily at RCQI.alertDigestHour: sends each recipient one digest of the alerts still queued for their forms. */
+function sendQueuedAlerts() {
+  var ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID'));
+  var log = ss.getSheetByName(RCQI.alertLogTab);
+  var list = ss.getSheetByName(RCQI.alertTab);
+  if (!log || !list) return;
+  var rows = log.getDataRange().getValues();
+  var alertRows = list.getDataRange().getValues();
+  var queued = [];
+  rows.forEach(function (r, i) {
+    if (i === 0 || String(r[7]) !== ALERT_QUEUED_) return;
+    var def = FORM_DEFS.filter(function (d) { return d.short === r[1]; })[0];
+    queued.push({ row: i + 1, def: def, form: String(r[1]), facility: String(r[2]), kind: String(r[3] || ''), summary: String(r[4]), link: String(r[5]),
+      at: r[0] instanceof Date ? Utilities.formatDate(r[0], RCQI.timezone, 'd MMM yyyy HH:mm') : String(r[0]) });
+  });
+  if (!queued.length) { Logger.log('No queued alerts.'); return; }
+  var people = {};
+  queued.forEach(function (q) {
+    (q.def ? alertRecipients_(alertRows, q.def) : []).forEach(function (to) { (people[to] = people[to] || []).push(q); });
+  });
+  var logo = fetchLogo_(RCQI.emailLogoUrl);
+  var mailer = mailApp_();
+  var sentTo = {};
+  Object.keys(people).forEach(function (to) {
+    if (Number(mailer.quota()) < 1) return;
+    var d = alertDigest_(people[to], { hasLogo: !!logo });
+    var message = { to: to, subject: d.subject, htmlBody: d.html, body: d.text, name: RCQI.mailName };
+    if (logo) message.inlineImages = { arms: logo };
+    try { mailer.send(message); people[to].forEach(function (q) { (sentTo[q.row] = sentTo[q.row] || []).push(to); }); } catch (err) { Logger.log('Digest to ' + to + ' failed: ' + err); }
+  });
+  var stamp = Utilities.formatDate(new Date(), RCQI.timezone, 'd MMM yyyy HH:mm');
+  queued.forEach(function (q) {
+    if (!sentTo[q.row]) return;
+    log.getRange(q.row, 7, 1, 2).setValues([[sentTo[q.row].join(', '), 'Sent in the daily digest, ' + stamp]]);
+  });
+  Logger.log('DIGEST: ' + Object.keys(sentTo).length + ' of ' + queued.length + ' queued alerts sent to ' + Object.keys(people).length + ' recipient(s).');
+}
+
+/** A fictitious HFQAP external assessment, for sendTestAlert and the tests. */
+function sampleAlertRow_(def) {
+  var header = Object.keys(buildHeaderMap_(def));
+  var byKey = { district: 'Kamuli', fac_kamuli: 'Namwendwa Health Centre IV', assessType: 'External (district or regional support supervision)',
+    date: '2026-11-28', level: 'HC IV', ownership: 'Government (Public)', supervisors: 'District QI team (sample)', inCharge: 'Sample in-charge' };
+  var o = { 'Timestamp': '2026-11-29T07:15:00.000Z' };
+  def.items.forEach(function (it) {
+    if (byKey[it.key] !== undefined) o[it.title] = byKey[it.key];
+    if (/^s_m/.test(it.key)) o[it.title] = Math.floor(it.max * 0.7);
+  });
+  return { header: header, row: header.map(function (h) { return o[h] !== undefined ? o[h] : ''; }) };
+}
+
+/**
+ * Run from the editor to see an alert: sends one sample alert, built from a fictitious HFQAP external assessment, to
+ * the script owner only. Nothing is written to the sheet.
+ */
+function sendTestAlert() {
+  var owner = Session.getEffectiveUser().getEmail();
+  var def = defByKey_('hfqap');
+  var sample = sampleAlertRow_(def);
+  var ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID'));
+  var logo = fetchLogo_(RCQI.emailLogoUrl);
+  var msg = submissionAlert_(def, sample.header, sample.row, [['Email', 'Active'], [owner, 'Yes']], { tz: RCQI.timezone, hasLogo: !!logo, directory: facilityDirectory_(ss) });
+  msg.subject = 'Test: ' + msg.subject;
+  msg.recipients = [owner];
+  var result = sendJournalNotification_(msg, mailApp_(), logo);
+  Logger.log('TEST ALERT: ' + result.status + ' to ' + result.sent.length + ' recipient(s). Remaining daily quota: ' + MailApp.getRemainingDailyQuota());
+}
+
+/**
+ * Run once from the editor: creates the CQI Alert List and CQI Alert Log tabs (the list starts with the script owner)
+ * and the daily digest trigger. Safe to run more than once. Add the people to alert on the CQI Alert List tab.
+ */
+function setupSubmissionAlerts() {
+  var ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID'));
+  var list = ss.getSheetByName(RCQI.alertTab);
+  if (!list) {
+    list = ss.insertSheet(RCQI.alertTab);
+    list.getRange(1, 1, 1, 5).setValues([['Name', 'Email', 'Forms', 'Active', 'Notes']]);
+    var yesNo = SpreadsheetApp.newDataValidation().requireValueInList(['Yes', 'No'], true).setAllowInvalid(false).build();
+    list.getRange(2, 4, list.getMaxRows() - 1, 1).setDataValidation(yesNo);
+    styleHeader_(list);
+    list.setColumnWidths(1, 4, 220);
+    list.setColumnWidth(5, 420);
+    list.getRange(1, 5).setNote('Forms: "All forms", or the forms to follow separated by commas, e.g. "HFQAP Facility Assessment, Basic IPC Assessment".');
+    Logger.log('Created the ' + RCQI.alertTab + ' tab.');
+  }
+  var log = ss.getSheetByName(RCQI.alertLogTab);
+  if (!log) {
+    log = ss.insertSheet(RCQI.alertLogTab);
+    log.getRange(1, 1, 1, 8).setValues([['Logged at', 'Form', 'Facility', 'Type of assessment', 'Summary', 'Dashboard link', 'Recipients', 'Status']]);
+    styleHeader_(log);
+    log.setColumnWidths(1, 8, 200);
+    Logger.log('Created the ' + RCQI.alertLogTab + ' tab.');
+  }
+  var has = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'sendQueuedAlerts'; });
+  if (!has) {
+    ScriptApp.newTrigger('sendQueuedAlerts').timeBased().atHour(RCQI.alertDigestHour).everyDays(1).inTimezone(RCQI.timezone).create();
+    Logger.log('Created the daily digest trigger (' + RCQI.alertDigestHour + ':00 ' + RCQI.timezone + ').');
+  }
+  if (ss.getSheetByName('Read Me')) writeReadMe_(ss, JSON.parse(PropertiesService.getScriptProperties().getProperty('FORM_LINKS') || '{}'));
+  var active = alertRecipients_(list.getDataRange().getValues(), defByKey_('hfqap'));
+  Logger.log('ALERTS READY: ' + active.length + ' active recipient(s) for all forms; daily digest at ' + RCQI.alertDigestHour + ':00.');
 }
 
 /* ------------------------------------------------------------------------ */
