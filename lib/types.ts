@@ -63,6 +63,8 @@ export interface HhRec extends BaseRec {
 export interface IpcBasicRec extends BaseRec {
   /** The unit assessed: Whole facility, a unit from the list or one typed under Other (blank before December 2026). */
   unit?: string | null;
+  /** Unit Work Improvement Team meetings in the four weeks before the assessment ('4 or more (weekly)' to 'None', or 'No WIT in this unit'). */
+  witMeetings?: string | null;
   facType?: string | null;
   ownership?: string | null;
   assessType?: string | null;
@@ -76,6 +78,8 @@ export interface IpcBasicRec extends BaseRec {
 export interface IpcMohRec extends BaseRec {
   /** The unit assessed: Whole facility, a unit from the list or one typed under Other (blank before December 2026). */
   unit?: string | null;
+  /** Unit Work Improvement Team meetings in the four weeks before the assessment ('4 or more (weekly)' to 'None', or 'No WIT in this unit'). */
+  witMeetings?: string | null;
   level?: string | null;
   ownership?: string | null;
   assessType?: string | null;

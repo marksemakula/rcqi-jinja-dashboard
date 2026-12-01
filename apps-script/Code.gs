@@ -150,6 +150,20 @@ function assessTypeItem_() {
   };
 }
 
+/**
+ * For a unit assessment (request of 1 Dec 2026): the unit's own IPC focal person, and how often the unit's Work
+ * Improvement Team (WIT) met in the four weeks before the assessment. WITs are expected to sit weekly.
+ */
+var WIT_MEETING_OPTIONS_ = ['4 or more (weekly)', '3', '2', '1', 'None', 'No WIT in this unit'];
+function unitIpcItems_() {
+  return [
+    { type: 'text', key: 'unitFocalPerson', title: 'Unit IPC focal person: name and contact details', required: false,
+      help: 'For an assessment of one ward or unit: the IPC focal person of that unit. Leave blank for a whole-facility assessment.' },
+    { type: 'mc', key: 'witMeetings', title: 'Unit WIT meetings in the last 4 weeks', required: false, options: WIT_MEETING_OPTIONS_,
+      help: 'How many times the unit Work Improvement Team (WIT) met in the four weeks before this assessment. WITs are expected to sit weekly, so 4 or more is on track. Leave blank for a whole-facility assessment.' }
+  ];
+}
+
 /** The answer for an IPC assessment that covered the whole facility rather than one unit. */
 var WHOLE_FACILITY_ = 'Whole facility';
 
@@ -362,6 +376,7 @@ var FORM_DEFS = [
       { type: 'number', key: 'ipd', title: 'Monthly inpatients', required: false, min: 0, max: 100000 },
       { type: 'number', key: 'opd', title: 'Monthly outpatients', required: false, min: 0, max: 1000000 },
       { type: 'text', key: 'inCharge', title: 'Name of person in charge', required: false },
+    ], unitIpcItems_(), [
       { type: 'section', title: 'Standard 1. Organisation and monitoring of the IPC programme',
         help: 'Evidence: appointment letter for the IPC focal person or committee members; training certificates or participant lists; IPC meeting minutes; IPC work plan signed and approved by management; approved IPC budget and invoices for IPC supplies; timely feedback (within one month for quarterly audits and within 7 days for monthly audits). RAG: Green 8 to 9, Amber 5 to 7, Red 0 to 4.' },
       { type: 'grid', key: 'g_org', title: 'Standard 1. Organisation and monitoring of the IPC programme', required: true,
@@ -527,6 +542,7 @@ var FORM_DEFS = [
       { type: 'text', key: 'assessor', title: 'Name of assessor', required: true },
       { type: 'text', key: 'assessorPhone', title: 'Phone contact of assessor', required: false },
       { type: 'text', key: 'focalPerson', title: 'Institutional IPC focal person: name and contact details', required: false },
+    ], unitIpcItems_(), [
       { type: 'section', title: 'Area 1. IPC programme' },
       { type: 'grid', key: 'g_p', title: 'Area 1. IPC programme', required: true, columns: LISTS.yn,
         help: 'Focal person training: certified IPC training at General Hospital and above; MoH structured training at lower levels.',
@@ -1736,7 +1752,7 @@ function applyFormNames() {
 }
 
 /** Changes when the form definitions change, so upgradeForms knows which forms are already up to date. */
-var UPGRADE_VERSION = '2026-12-01 unit assessed in both IPC tools';
+var UPGRADE_VERSION = '2026-12-01 unit IPC focal person and WIT meetings in both IPC tools';
 var UPGRADE_BUDGET_MS = 4 * 60 * 1000;
 
 /** Forms that upgradeForms() may change in place (the QI Collaborative Register is new, so addMissingForms creates it). */
@@ -2333,6 +2349,7 @@ function submissionAlert_(def, header, row, alertRows, opts) {
   add('Health facility', facility);
   add('District', rec.district);
   if (isIpc) add('Unit assessed', ipcUnit || 'Not recorded');
+  if (isIpc) { add('Unit IPC focal person', rec.unitFocalPerson); add('Unit WIT meetings in the last 4 weeks', rec.witMeetings); }
   if (rec.facilityMatch === 'review') add('DHIS2 match', 'Name typed, to be confirmed by a coordinator' + (rec.facilitySuggestion ? ' (closest DHIS2 facility: ' + rec.facilitySuggestion + ')' : ''));
   if (rec.facilityMatch === 'unmatched') add('DHIS2 match', 'Name typed; not yet matched to a DHIS2 facility');
 

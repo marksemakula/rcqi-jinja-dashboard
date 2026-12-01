@@ -51,3 +51,18 @@ export function facilityAverages<T extends WithUnit>(rows: T[], score: (r: T) =>
 /** The units named in IPC assessments, for the Department or ward filter (Whole facility is not a unit). */
 export const namedUnits = (rows: { unit?: string | null }[]) =>
   Array.from(new Set(rows.map(unitText).filter((u) => u && u !== WHOLE_FACILITY)));
+
+/**
+ * Unit Work Improvement Team (WIT) meetings in the four weeks before an IPC assessment. WITs are expected to sit
+ * weekly, so 4 or more is on track. Returns the count (4 for "4 or more"), or null when the unit has no WIT or the
+ * question was not answered.
+ */
+export const WIT_EXPECTED = 4;
+export function witCount(answer?: string | null): number | null {
+  const a = (answer || '').trim();
+  if (!a || /no wit/i.test(a)) return null;
+  if (/^none$/i.test(a)) return 0;
+  const n = parseInt(a, 10);
+  return Number.isNaN(n) ? null : Math.min(n, WIT_EXPECTED);
+}
+export const hasNoWit = (answer?: string | null) => /no wit/i.test(answer || '');

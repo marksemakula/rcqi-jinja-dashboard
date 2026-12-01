@@ -11,9 +11,39 @@ import SelfExternalCard from '../SelfExternal';
 import { compareByFacility, compareHandHygiene } from '@/lib/compare';
 import { pair, palette, rag as ragColour } from '@/lib/palette';
 import { scoreBasicIpc, scoreMohIpc, type Rag } from '@/lib/scoring';
-import { latestByUnit, unitLabel, unitOf } from '@/lib/units';
+import { hasNoWit, latestByUnit, unitLabel, unitOf, WIT_EXPECTED, witCount } from '@/lib/units';
 
 const RAG_VALUE: Record<Rag, number> = { Red: 1, Amber: 2, Green: 3 };
+
+type WitRow = { rec: { facility?: string | null; unit?: string | null; date?: string | null; witMeetings?: string | null }; label: string };
+
+/** Unit Work Improvement Team meetings in the four weeks before each unit's latest assessment (WITs sit weekly). */
+function witMeetingsCard(rows: WitRow[]) {
+  const answered = rows.filter((r) => (r.rec.witMeetings || '').trim());
+  const sorted = answered.slice().sort((a, b) => (witCount(a.rec.witMeetings) ?? -1) - (witCount(b.rec.witMeetings) ?? -1) || a.label.localeCompare(b.label));
+  const withWit = answered.filter((r) => !hasNoWit(r.rec.witMeetings));
+  const onTrack = withWit.filter((r) => (witCount(r.rec.witMeetings) ?? 0) >= WIT_EXPECTED).length;
+  const noWit = answered.length - withWit.length;
+  const option: Opt = {
+    tooltip: tooltip({ formatter: (p: { dataIndex: number }) => { const w = sorted[p.dataIndex]; return `<b>${w.label}</b><br/>WIT meetings in the 4 weeks before ${fmtDate(w.rec.date)}: ${w.rec.witMeetings}`; } }),
+    grid: grid({ right: 72 }),
+    xAxis: valueAxis({ min: 0, max: WIT_EXPECTED, interval: 1 }),
+    yAxis: categoryAxis(sorted.map((w) => w.label), { axisLabel: { color: palette.inkSoft, fontFamily: FONT, fontSize: 11, width: 230, overflow: 'truncate' } }),
+    series: [hBarSeries({
+      data: sorted.map((w) => { const n = witCount(w.rec.witMeetings) ?? 0; return { value: n, itemStyle: { color: n >= WIT_EXPECTED ? palette.ag600 : palette.khaki } }; }),
+      label: { show: true, position: 'right', color: palette.inkSoft, fontFamily: FONT, fontSize: 11, formatter: (p: { dataIndex: number; value: number }) => (hasNoWit(sorted[p.dataIndex].rec.witMeetings) ? 'No WIT' : `${p.value} of ${WIT_EXPECTED}`) }
+    })]
+  };
+  const summary = withWit.length
+    ? `${onTrack} of ${withWit.length} unit${withWit.length === 1 ? '' : 's'} met weekly (${WIT_EXPECTED} or more meetings in 4 weeks)${noWit ? `; ${noWit} had no WIT` : ''}.`
+    : noWit ? `${noWit} unit${noWit === 1 ? '' : 's'} had no WIT.` : '';
+  return {
+    option, summary, empty: !answered.length, height: Math.max(200, 60 + sorted.length * 32),
+    table: { columns: ['Facility', 'Unit assessed', 'Date', 'WIT meetings in the last 4 weeks', 'Met weekly'], rows: sorted.map((w) => [w.rec.facility, unitOf(w.rec), fmtDate(w.rec.date), w.rec.witMeetings, hasNoWit(w.rec.witMeetings) ? 'No WIT' : (witCount(w.rec.witMeetings) ?? 0) >= WIT_EXPECTED ? 'Yes' : 'No']) }
+  };
+}
+const WIT_SUBTITLE = 'Unit Work Improvement Teams sit weekly: meetings in the 4 weeks before each unit\'s latest assessment. Darker bars met weekly.';
+const WIT_EMPTY = 'No unit assessment has recorded its WIT meetings yet (asked on both IPC forms from 1 December 2026).';
 const RAG_LETTER = ['', 'R', 'A', 'G'];
 
 export default function Ipc({ data, all, filters, forms, focus }: TabProps) {
@@ -205,6 +235,8 @@ export default function Ipc({ data, all, filters, forms, focus }: TabProps) {
 
   const basicEmpty = !basicScores.length;
   const mohEmpty = !mohScores.length;
+  const basicWit = useMemo(() => witMeetingsCard(basicScores), [basicScores]);
+  const mohWit = useMemo(() => witMeetingsCard(mohScores), [mohScores]);
 
   return (
     <div className="tab">
@@ -227,6 +259,7 @@ export default function Ipc({ data, all, filters, forms, focus }: TabProps) {
               onClick={(p) => { const f = matrix.facilities[(p.value as number[])[1]]; if (f) setDrawer(f); }} />
             <ChartCard span={2} title="Average score by standard" subtitle="Lowest standards first. Lighter bar: linen, which is not a core standard." option={domainAvg.option} table={domainAvg.table} height={380} empty={basicEmpty} />
             <ChartCard title="Average core score by quarter" subtitle="All facilities, Uganda financial year quarters." option={basicTrend.option} table={basicTrend.table} height={380} empty={basicEmpty} />
+            <ChartCard span={3} title="Unit WIT meetings" subtitle={`${WIT_SUBTITLE} ${basicWit.summary}`.trim()} option={basicWit.option} table={basicWit.table} height={basicWit.height} empty={basicWit.empty} emptyText={WIT_EMPTY} />
             <SelfExternalCard rows={basicVersus} score="Core score" countLabel="assessment" perFacilityNote="Core standards score (Yes answers among those that apply): the latest self-assessment and the latest external assessment of each facility, averaged over its units where units were assessed" />
           </div>
         </>
@@ -246,6 +279,7 @@ export default function Ipc({ data, all, filters, forms, focus }: TabProps) {
             <ChartCard span={2} title="PPE available at the time of assessment" subtitle="Item B8 of the tool, by facility and unit assessed." option={ppe.option} table={ppe.table} height={Math.max(240, 150 + mohScores.length * 32)} empty={mohEmpty} />
             <ChartCard title="Infectious waste disposal" subtitle="Methods in use (a facility may use several)." option={disposal.option} table={disposal.table} height={260} empty={mohEmpty} />
             <ChartCard span={3} title="Hand hygiene stations and colour-coded bins" subtitle="Share of service delivery points covered, by facility and unit assessed." option={coverage.option} table={coverage.table} height={coverage.height} empty={mohEmpty || coverage.empty} emptyText="Service point counts have not been recorded yet." />
+            <ChartCard span={3} title="Unit WIT meetings" subtitle={`${WIT_SUBTITLE} ${mohWit.summary}`.trim()} option={mohWit.option} table={mohWit.table} height={mohWit.height} empty={mohWit.empty} emptyText={WIT_EMPTY} />
             <SelfExternalCard rows={mohVersus} score="Overall score" countLabel="assessment" perFacilityNote="Overall score on the MoH IPC tool: the latest self-assessment and the latest external assessment of each facility, averaged over its units where units were assessed" />
           </div>
         </>

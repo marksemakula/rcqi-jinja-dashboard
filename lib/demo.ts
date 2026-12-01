@@ -17,6 +17,8 @@ const EXT = 'External (support supervision)';
 /** Hospitals assess IPC unit by unit in the demonstration; health centres assess the whole facility. */
 const DEMO_IPC_UNITS = ['Whole facility', 'OBGY', 'Paediatrics', 'Surgical unit'];
 const demoUnit = (level: string, n: number) => (/Hospital/.test(level) ? DEMO_IPC_UNITS[n % DEMO_IPC_UNITS.length] : 'Whole facility');
+const DEMO_WIT = ['4 or more (weekly)', '3', '4 or more (weekly)', '2', 'No WIT in this unit', '4 or more (weekly)', '1'];
+const demoWit = (unit: string, n: number) => (unit === 'Whole facility' ? null : DEMO_WIT[n % DEMO_WIT.length]);
 
 function mulberry32(seed: number) {
   let a = seed >>> 0;
@@ -160,7 +162,7 @@ export function buildDemo(today = new Date()): Dataset {
           items[code] = d.reverse && d.reverse.includes(code) ? (good ? 'No' : 'Yes') : good ? 'Yes' : 'No';
         }
       }
-      ipcBasic.push({ id: `ipcb-demo-${fi}-${q}`, ts: qd.toISOString(), date, facility: f.facility, district: f.district, unit: demoUnit(f.level, fi + q), items, facType: /Hospital/.test(f.level) ? 'Hospital' : 'Health centre', assessType: (fi + q) % 2 === 0 ? EXT : SELF_A, ownership: /Private/.test(f.ownership) ? 'Faith based' : 'Government', beds: /Regional/.test(f.level) ? 450 : /Hospital/.test(f.level) ? 120 : /IV/.test(f.level) ? 40 : 12 });
+      ipcBasic.push({ id: `ipcb-demo-${fi}-${q}`, ts: qd.toISOString(), date, facility: f.facility, district: f.district, unit: demoUnit(f.level, fi + q), witMeetings: demoWit(demoUnit(f.level, fi + q), fi * 3 + q), items, facType: /Hospital/.test(f.level) ? 'Hospital' : 'Health centre', assessType: (fi + q) % 2 === 0 ? EXT : SELF_A, ownership: /Private/.test(f.ownership) ? 'Faith based' : 'Government', beds: /Regional/.test(f.level) ? 450 : /Hospital/.test(f.level) ? 120 : /IV/.test(f.level) ? 40 : 12 });
 
       if (q % 2 === 1) {
         const mi: Record<string, string> = {};
@@ -181,7 +183,7 @@ export function buildDemo(today = new Date()): Dataset {
         }
         const sdp = /Regional/.test(f.level) ? 38 : /Hospital/.test(f.level) ? 22 : /IV/.test(f.level) ? 14 : 7;
         ipcMoh.push({
-          id: `ipcm-demo-${fi}-${q}`, ts: qd.toISOString(), date, facility: f.facility, district: f.district, unit: demoUnit(f.level, fi + (q - 1) / 2), items: mi,
+          id: `ipcm-demo-${fi}-${q}`, ts: qd.toISOString(), date, facility: f.facility, district: f.district, unit: demoUnit(f.level, fi + (q - 1) / 2), witMeetings: demoWit(demoUnit(f.level, fi + (q - 1) / 2), fi * 5 + q), items: mi,
           level: f.level, ownership: f.ownership, assessType: (fi + q) % 4 === 1 ? SELF_A : EXT,
           hhRate: Math.round(40 + p * 45 + (rnd() - 0.5) * 10), sdp, hhStations: Math.round(sdp * clamp(p + 0.1)), sdpBins: Math.round(sdp * clamp(p + 0.05)),
           monitored: ['Hand hygiene', 'Environmental cleaning'].filter(() => rnd() < p + 0.2),
