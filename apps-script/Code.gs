@@ -150,6 +150,21 @@ function assessTypeItem_() {
   };
 }
 
+/** The answer for an IPC assessment that covered the whole facility rather than one unit. */
+var WHOLE_FACILITY_ = 'Whole facility';
+
+/**
+ * The unit an IPC assessment covered (request of 1 Dec 2026): the whole facility, a unit from the standard list, or
+ * a unit typed under Other. One unit per submission, so each unit keeps its own scores.
+ */
+function ipcUnitItem_() {
+  return {
+    type: 'mc', key: 'unit', title: 'Unit assessed', required: true, other: true,
+    options: [WHOLE_FACILITY_].concat(LISTS.departments, ['Palliative care']),
+    help: 'Choose Whole facility if the assessment covered the whole facility, or the ward or unit assessed. If the unit is not in the list, choose Other and type its name. To assess several units, submit one form for each unit.'
+  };
+}
+
 var FORM_DEFS = [
   /* 1. Patient safety report ------------------------------------------- */
   {
@@ -324,7 +339,8 @@ var FORM_DEFS = [
     tab: 'Basic IPC',
     short: 'Basic IPC Assessment',
     title: 'Basic IPC Assessment (RAG Scoring)',
-    description: 'Facility-level infection prevention and control (IPC) assessment. Answer each question Yes or No ' +
+    description: 'Infection prevention and control (IPC) assessment of a whole facility or of one ward or unit (submit one ' +
+      'form for each unit assessed). Answer each question Yes or No ' +
       'after checking the evidence listed for the standard. Use N/A only where an item genuinely does not apply. ' +
       'The dashboard calculates the score and the Red, Amber or Green (RAG) status of each standard, and the overall ' +
       'RAG status (the colour with the highest count; where counts tie, the lower colour applies).',
@@ -333,6 +349,7 @@ var FORM_DEFS = [
     extras: FACILITY_EXTRAS_,
     items: withFacilityPages_([].concat(facilityBlock_(), [
       assessTypeItem_(),
+      ipcUnitItem_(),
       { type: 'date', key: 'date', title: 'Date of assessment', required: true },
       { type: 'text', key: 'village', title: 'City/Village', required: false },
       { type: 'text', key: 'assessor', title: 'Name of person conducting the assessment', required: true },
@@ -494,7 +511,8 @@ var FORM_DEFS = [
     title: 'IPC Facility Assessment Tool (MoH Uganda, May 2024)',
     description: 'Assesses infection prevention and control capacity across eight thematic areas. The tool may be ' +
       'self-administered by the facility IPC team (internal) or completed by an external assessor during support ' +
-      'supervision. Verify each response against the evidence indicated. The dashboard scores each thematic area: ' +
+      'supervision. It may cover the whole facility or one ward or unit: record the unit assessed, and submit one form ' +
+      'for each unit. Verify each response against the evidence indicated. The dashboard scores each thematic area: ' +
       'a compliant answer scores 1, graded answers score 1, 0.5 or 0, and N/A items are excluded.',
     facilityMapped: true,
     retired: RETIRED_FACILITY_,
@@ -504,6 +522,7 @@ var FORM_DEFS = [
       { type: 'dropdown', key: 'ownership', title: 'Facility ownership', required: true, options: LISTS.ownership },
       { type: 'mc', key: 'assessType', title: 'Type of assessment', required: true,
         options: ['Internal (self-assessment)', 'External (support supervision)'] },
+      ipcUnitItem_(),
       { type: 'date', key: 'date', title: 'Date of assessment', required: true },
       { type: 'text', key: 'assessor', title: 'Name of assessor', required: true },
       { type: 'text', key: 'assessorPhone', title: 'Phone contact of assessor', required: false },
@@ -1717,7 +1736,7 @@ function applyFormNames() {
 }
 
 /** Changes when the form definitions change, so upgradeForms knows which forms are already up to date. */
-var UPGRADE_VERSION = '2026-11-29 type of assessment in 5S, hand hygiene and basic IPC';
+var UPGRADE_VERSION = '2026-12-01 unit assessed in both IPC tools';
 var UPGRADE_BUDGET_MS = 4 * 60 * 1000;
 
 /** Forms that upgradeForms() may change in place (the QI Collaborative Register is new, so addMissingForms creates it). */
@@ -2272,10 +2291,11 @@ function fiveSScore_(items, def) {
   return { domains: domains, total: total, max: max, pct: max ? total / max * 100 : null };
 }
 
-function alertQuery_(rec, kind) {
+function alertQuery_(rec, kind, unit) {
   var q = [];
   if (rec.district) q.push('district=' + encodeURIComponent(rec.district));
   if (rec.facility) q.push('facility=' + encodeURIComponent(rec.facility));
+  if (unit) q.push('department=' + encodeURIComponent(unit));
   if (kind === 'Self-assessment') q.push('assessment=self');
   if (kind === 'External assessment') q.push('assessment=external');
   return q.length ? '?' + q.join('&') : '';
@@ -2299,13 +2319,20 @@ function submissionAlert_(def, header, row, alertRows, opts) {
   var facility = String(rec.facility || 'Facility not recorded').trim();
   var kind = ASSESSED_FORMS_.indexOf(def.key) > -1 ? assessmentKind_(rec.assessType) : '';
   var when = fmtDate_(rec.date);
+  // The unit assessed (IPC tools), department (5S) or ward (hand hygiene), for the subject and the dashboard link.
+  var isIpc = def.key === 'ipcBasic' || def.key === 'ipcMoh';
+  var ipcUnit = isIpc ? String(rec.unit || '').trim() : '';
+  var unit = isIpc ? (ipcUnit === WHOLE_FACILITY_ ? '' : ipcUnit) : def.key === 'fives' ? String(rec.department || '').trim() : def.key === 'hh' ? String(rec.ward || '').trim() : '';
+  var where = facility + (isIpc && unit ? ' (' + unit + ')' : '');
   var headline = def.short + (kind ? ': ' + kind.toLowerCase() : '');
-  var intro = 'A new ' + def.short + ' has been submitted' + (kind ? ' as an ' + (kind === 'Self-assessment' ? 'internal self-assessment' : 'external assessment') : '') + ' for ' + facility + '.';
+  var intro = 'A new ' + def.short + ' has been submitted' + (kind ? ' as an ' + (kind === 'Self-assessment' ? 'internal self-assessment' : 'external assessment') : '') + ' for ' +
+    (isIpc && unit ? 'the ' + unit + ' unit of ' + facility : isIpc && ipcUnit ? 'the whole of ' + facility : facility) + '.';
   var attention = '';
   add('Form', def.short);
   if (kind || ASSESSED_FORMS_.indexOf(def.key) > -1) add('Type of assessment', kind ? assessmentDetail_(kind, rec.assessType) : 'Not recorded');
   add('Health facility', facility);
   add('District', rec.district);
+  if (isIpc) add('Unit assessed', ipcUnit || 'Not recorded');
   if (rec.facilityMatch === 'review') add('DHIS2 match', 'Name typed, to be confirmed by a coordinator' + (rec.facilitySuggestion ? ' (closest DHIS2 facility: ' + rec.facilitySuggestion + ')' : ''));
   if (rec.facilityMatch === 'unmatched') add('DHIS2 match', 'Name typed; not yet matched to a DHIS2 facility');
 
@@ -2370,8 +2397,9 @@ function submissionAlert_(def, header, row, alertRows, opts) {
   }
   add('Submitted', fmtKampalaTime_(rec.ts));
 
-  var link = RCQI.dashboardUrl + '/dashboard' + (def.key === 'collab' ? '' : alertQuery_(rec, kind)) + '#' + (ALERT_PAGE_[def.key] || 'overview');
+  var link = RCQI.dashboardUrl + '/dashboard' + (def.key === 'collab' ? '' : alertQuery_(rec, kind, unit)) + '#' + (ALERT_PAGE_[def.key] || 'overview');
   var footer = 'You receive these alerts because your address is on the ' + RCQI.alertTab + ' tab of the CQI master sheet. To stop them, ask the CQI secretariat to set Active to No.';
+  if (isIpc) facility = where;
   var subject = '[CQI] ' + headline + ' | ' + facility + (when ? ', ' + when : '');
   var content = { subtitle: 'Form submission alert', headline: headline, title: def.short, facility: facility + (rec.district && def.key !== 'collab' ? ', ' + rec.district : ''),
     intro: intro, attention: attention, facts: facts, link: link, linkLabel: 'Open on the dashboard', footer: footer, hasLogo: !!opts.hasLogo };

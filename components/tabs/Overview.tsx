@@ -9,6 +9,7 @@ import { countBy, fmtInt, fmtPct, latestBy, mean, monthKey, monthRange, shortMon
 import { buildJournal, entriesFor, filterProjects } from '@/lib/journal';
 import { palette } from '@/lib/palette';
 import { hhMoments, hhTotals, scoreBasicIpc, scoreFiveS, scoreHfqap, scoreMohIpc } from '@/lib/scoring';
+import { facilityAverages, latestByUnit } from '@/lib/units';
 
 const TOOLS = [
   { key: 'hsr', label: 'Patient safety reports', tab: 'safety' },
@@ -38,8 +39,9 @@ export default function Overview({ data, filters, go }: TabProps) {
     const hh = hhTotals(data.hh);
     const hhSpark = months.map((m) => hhTotals(data.hh.filter((r) => monthKey(r.date) === m)).compliance ?? 0);
     const fivesLatest = latestBy(data.fives, (r) => `${r.facility}|${r.department}`).map(scoreFiveS);
-    const basicLatest = latestBy(data.ipcBasic, (r) => r.facility).map(scoreBasicIpc);
-    const mohLatest = latestBy(data.ipcMoh, (r) => r.facility).map(scoreMohIpc);
+    // IPC: the latest assessment of each facility and unit (or the whole facility).
+    const basicLatest = latestByUnit(data.ipcBasic).map(scoreBasicIpc);
+    const mohLatest = latestByUnit(data.ipcMoh).map(scoreMohIpc);
     const hfqLatest = latestBy(data.hfqap, (r) => r.facility).map(scoreHfqap);
     const green = basicLatest.filter((b) => b.overall === 'Green').length;
     return {
@@ -83,8 +85,9 @@ export default function Overview({ data, filters, go }: TabProps) {
   const matrix = useMemo(() => {
     const facilities = Array.from(new Set([...data.ipcBasic, ...data.ipcMoh, ...data.hfqap].map((r) => r.facility).filter(Boolean) as string[])).sort();
     const cols = ['Basic IPC core score', 'IPC tool (MoH 2024)', 'HFQAP overall'];
-    const basic = new Map(latestBy(data.ipcBasic, (r) => r.facility).map((r) => [r.facility, scoreBasicIpc(r).pct]));
-    const moh = new Map(latestBy(data.ipcMoh, (r) => r.facility).map((r) => [r.facility, scoreMohIpc(r).pct]));
+    // A facility assessed unit by unit shows the average of its units' latest scores.
+    const basic = facilityAverages(data.ipcBasic, (r) => scoreBasicIpc(r).pct);
+    const moh = facilityAverages(data.ipcMoh, (r) => scoreMohIpc(r).pct);
     const hfq = new Map(latestBy(data.hfqap, (r) => r.facility).map((r) => [r.facility, scoreHfqap(r).pct]));
     const cells: [number, number, number | '-'][] = [];
     facilities.forEach((f, fi) => {
@@ -119,10 +122,10 @@ export default function Overview({ data, filters, go }: TabProps) {
       const mods = HFQAP_MODULES.map((m) => ({ name: m.name, v: mean(hfq.map((h) => h.modules.find((x) => x.id === m.id)!.pct)) ?? 0 })).sort((a, b) => a.v - b.v);
       out.push({ tool: 'HFQAP', area: mods[0].name, value: fmtPct(mods[0].v), tab: 'hfqap' });
     }
-    const basic = latestBy(data.ipcBasic, (r) => r.facility).map(scoreBasicIpc);
+    const basic = latestByUnit(data.ipcBasic).map(scoreBasicIpc);
     if (basic.length) {
       const doms = BASIC_IPC_DOMAINS.filter((d) => d.core).map((d) => ({ name: d.name, red: basic.filter((b) => b.domains.find((x) => x.code === d.code)?.rag === 'Red').length })).sort((a, b) => b.red - a.red);
-      out.push({ tool: 'Basic IPC', area: doms[0].name, value: `${doms[0].red} of ${basic.length} facilities Red`, tab: 'ipc' });
+      out.push({ tool: 'Basic IPC', area: doms[0].name, value: `${doms[0].red} of ${basic.length} latest assessments Red`, tab: 'ipc' });
     }
     const moments = hhMoments(data.hh).filter((m) => m.ratio !== null).sort((a, b) => (a.ratio ?? 0) - (b.ratio ?? 0));
     if (moments.length) out.push({ tool: 'Hand hygiene', area: HH_MOMENTS[moments[0].moment - 1].name, value: fmtPct(moments[0].ratio), tab: 'hand' });
@@ -144,7 +147,7 @@ export default function Overview({ data, filters, go }: TabProps) {
         <button type="button" className="kpi-btn" onClick={() => go('hand')}><Kpi label="Hand hygiene compliance" value={fmtPct(kpis.hh.compliance)} sub={`${fmtInt(kpis.hh.opp)} opportunities observed`} spark={kpis.hh.spark} /></button>
         <button type="button" className="kpi-btn" onClick={() => go('fives')}><Kpi label="5S average score" value={fmtPct(kpis.fives.mean)} sub={`${kpis.fives.n} departments, latest assessment`} /></button>
         <button type="button" className="kpi-btn" onClick={() => go('ipc')}><Kpi label="Basic IPC rated Green" value={`${kpis.basic.green} of ${kpis.basic.n}`} sub={`Average core score ${fmtPct(kpis.basic.mean)}`} /></button>
-        <button type="button" className="kpi-btn" onClick={() => go('ipc')}><Kpi label="IPC tool average (MoH 2024)" value={fmtPct(kpis.moh.mean)} sub={`${kpis.moh.n} facilities, latest assessment`} /></button>
+        <button type="button" className="kpi-btn" onClick={() => go('ipc')}><Kpi label="IPC tool average (MoH 2024)" value={fmtPct(kpis.moh.mean)} sub={`${kpis.moh.n} facilities or units, latest assessment`} /></button>
         <button type="button" className="kpi-btn" onClick={() => go('hfqap')}><Kpi label="HFQAP average score" value={fmtPct(kpis.hfq.mean)} sub={kpis.hfq.n ? `Mean star rating ${kpis.hfq.stars?.toFixed(1)} of 5` : 'No assessments'} /></button>
         <button type="button" className="kpi-btn" onClick={() => go('journal')}><Kpi label="QI projects" value={String(journal.length)} sub={`${journal.filter((p) => p.status === 'Active').length} active, ${journal.reduce((n, p) => n + p.changes.length, 0)} changes tested`} /></button>
       </div>
@@ -167,7 +170,7 @@ export default function Overview({ data, filters, go }: TabProps) {
             </ul>
           ) : <p className="card-sub pad">No data for the selected filters.</p>}
         </section>
-        <ChartCard span={3} title="Facility quality matrix" subtitle="Latest score per facility in each facility-level tool. Select a facility to open its HFQAP profile." option={matrix.option}
+        <ChartCard span={3} title="Facility quality matrix" subtitle="Latest score per facility in each facility-level tool; for IPC assessed unit by unit, the average of the units' latest scores. Select a facility to open its HFQAP profile." option={matrix.option}
           height={Math.max(220, 64 + matrix.facilities.length * 36)} table={matrix.table} empty={!matrix.facilities.length}
           onClick={(p) => { const f = matrix.facilities[(p.value as number[])[1]]; if (f) go('hfqap', f); }} />
       </div>

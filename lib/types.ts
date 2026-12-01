@@ -61,6 +61,8 @@ export interface HhRec extends BaseRec {
 }
 
 export interface IpcBasicRec extends BaseRec {
+  /** The unit assessed: Whole facility, a unit from the list or one typed under Other (blank before December 2026). */
+  unit?: string | null;
   facType?: string | null;
   ownership?: string | null;
   assessType?: string | null;
@@ -72,6 +74,8 @@ export interface IpcBasicRec extends BaseRec {
 }
 
 export interface IpcMohRec extends BaseRec {
+  /** The unit assessed: Whole facility, a unit from the list or one typed under Other (blank before December 2026). */
+  unit?: string | null;
   level?: string | null;
   ownership?: string | null;
   assessType?: string | null;

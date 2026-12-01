@@ -109,6 +109,9 @@ export default function Dashboard({ directory = [], busoga = [] }: { directory?:
   const dataset = mode === 'live' ? live : demo;
   const filtered = useMemo(() => filterDataset(dataset, filters), [dataset, filters]);
   const opts = useMemo(() => optionsFrom(dataset), [dataset]);
+  // A department or unit given in the address (such as an alert's link) stays selectable before its data arrive.
+  const departmentOptions = useMemo(() => (filters.department !== ALL && !opts.departments.includes(filters.department)
+    ? [...opts.departments, filters.department].sort((a, b) => a.localeCompare(b)) : opts.departments), [opts.departments, filters.department]);
   // A district or facility chosen on the landing page may have no entries yet; it still appears in the filters.
   // Every Busoga district from DHIS2, any other district found in the entries, and a district chosen in the address.
   const districtOptions = useMemo(() => {
@@ -296,7 +299,7 @@ export default function Dashboard({ directory = [], busoga = [] }: { directory?:
               onChange={(v) => setF({ district: v, facility: filters.facility === ALL || v === ALL || districtsOf(filters.facility).includes(v) ? filters.facility : ALL })} />
             <FacilitySearch value={filters.facility} options={facilityOptions} selectedId={selectedFacilityId} allLabel="All facilities"
               onChange={(v, option) => setF(option ? { facility: v, district: option.district || filters.district } : { facility: ALL })} />
-            <Select label="Department or ward" value={filters.department} options={opts.departments} onChange={(v) => setF({ department: v })} allLabel="All departments" />
+            <Select label="Department or ward" value={filters.department} options={departmentOptions} onChange={(v) => setF({ department: v })} allLabel="All departments" />
             {assessedTab && (
               <div className="assessment-filter">
                 <Select label="Type of assessment" value={filters.assessment} options={ASSESSMENT_KINDS} onChange={(v) => setF({ assessment: v })} allLabel="Self and external" />

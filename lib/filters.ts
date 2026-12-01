@@ -1,4 +1,5 @@
 import type { BaseRec, Dataset } from './types';
+import { namedUnits } from './units';
 
 export type Preset = 'last3' | 'last6' | 'last12' | 'fy' | 'prevfy' | 'all' | 'calendar' | 'fyear' | 'range';
 
@@ -143,8 +144,9 @@ export function filterDataset(data: Dataset, f: Filters, today = new Date()): Da
     hsr: applyFilters(data.hsr, f, 'department', today),
     fives: applyFilters(data.fives, f, 'department', today, true),
     hh: applyFilters(data.hh, f, 'ward', today, true),
-    ipcBasic: applyFilters(data.ipcBasic, f, undefined, today, true),
-    ipcMoh: applyFilters(data.ipcMoh, f, undefined, today, true),
+    // The IPC tools record the unit assessed: a chosen department or ward shows the assessments of that unit.
+    ipcBasic: applyFilters(data.ipcBasic, f, 'unit', today, true),
+    ipcMoh: applyFilters(data.ipcMoh, f, 'unit', today, true),
     hfqap: applyFilters(data.hfqap, f, undefined, today, true),
     // Journal entries are filtered at project level on the QI Journal page, so every month stays in each journal.
     qij: data.qij,
@@ -167,6 +169,7 @@ export function optionsFrom(data: Dataset) {
   for (const r of data.fives) if (r.department) departments.add(r.department);
   for (const r of data.hh) if (r.ward) departments.add(r.ward);
   for (const r of data.qij) if (r.department) departments.add(r.department);
+  for (const u of namedUnits([...data.ipcBasic, ...data.ipcMoh])) departments.add(u);
   const sort = (s: Set<string>) => Array.from(s).sort((a, b) => a.localeCompare(b));
   // Each facility's district (the DHIS2 district when the entry was matched), for the searchable facility filter.
   const facilityDistricts: Record<string, string> = {};
@@ -202,6 +205,7 @@ const intIn = (v: string | null, lo: number, hi: number) => (v && /^\d+$/.test(v
 export function filtersFromSearch(search: string): Partial<Filters> & Pick<Filters, 'district' | 'facility'> {
   const q = new URLSearchParams(search);
   const out: Partial<Filters> & Pick<Filters, 'district' | 'facility'> = { district: fromAddress(q.get('district')), facility: fromAddress(q.get('facility')) };
+  if (q.get('department')) out.department = fromAddress(q.get('department'));
   const kind = q.get('assessment');
   if (kind === 'self') out.assessment = SELF;
   if (kind === 'external') out.assessment = EXTERNAL;
@@ -221,7 +225,7 @@ export function filtersFromSearch(search: string): Partial<Filters> & Pick<Filte
   return out;
 }
 
-/** The query string for the period, district, facility and type of assessment ('' for the defaults: the last 12 months, the whole region, both types). */
+/** The query string for the period, district, facility, department and type of assessment ('' for the defaults: the last 12 months, the whole region, every department, both types). */
 export function searchFromFilters(partial: Partial<Filters>): string {
   const f = { ...DEFAULT_FILTERS, ...partial };
   const q = new URLSearchParams();
@@ -233,6 +237,7 @@ export function searchFromFilters(partial: Partial<Filters>): string {
   }
   if (f.district !== ALL) q.set('district', f.district);
   if (f.facility !== ALL) q.set('facility', f.facility);
+  if (f.department !== ALL) q.set('department', f.department);
   if (f.assessment === SELF) q.set('assessment', 'self');
   if (f.assessment === EXTERNAL) q.set('assessment', 'external');
   const s = q.toString();
