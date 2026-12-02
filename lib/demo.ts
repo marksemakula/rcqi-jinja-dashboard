@@ -182,8 +182,12 @@ export function buildDemo(today = new Date()): Dataset {
           }
         }
         const sdp = /Regional/.test(f.level) ? 38 : /Hospital/.test(f.level) ? 22 : /IV/.test(f.level) ? 14 : 7;
+        const mu = demoUnit(f.level, fi + (q - 1) / 2);
+        // Units answer N/A where an item does not apply to them (from 2 Dec 2026).
+        if (mu === 'Paediatrics') mi.B8i = 'N/A';
+        if (mu === 'Surgical unit') mi.W1 = 'N/A';
         ipcMoh.push({
-          id: `ipcm-demo-${fi}-${q}`, ts: qd.toISOString(), date, facility: f.facility, district: f.district, unit: demoUnit(f.level, fi + (q - 1) / 2), witMeetings: demoWit(demoUnit(f.level, fi + (q - 1) / 2), fi * 5 + q), items: mi,
+          id: `ipcm-demo-${fi}-${q}`, ts: qd.toISOString(), date, facility: f.facility, district: f.district, unit: mu, witMeetings: demoWit(mu, fi * 5 + q), items: mi,
           level: f.level, ownership: f.ownership, assessType: (fi + q) % 4 === 1 ? SELF_A : EXT,
           hhRate: Math.round(40 + p * 45 + (rnd() - 0.5) * 10), sdp, hhStations: Math.round(sdp * clamp(p + 0.1)), sdpBins: Math.round(sdp * clamp(p + 0.05)),
           monitored: ['Hand hygiene', 'Environmental cleaning'].filter(() => rnd() < p + 0.2),

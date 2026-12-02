@@ -190,16 +190,16 @@ export default function Ipc({ data, all, filters, forms, focus }: TabProps) {
     const keys = Object.keys(PPE_ITEMS);
     const cells = mohScores.flatMap((m, fi) => keys.map((k, ki) => {
       const v = m.rec.items[`B8${k}`];
-      const val = v === 'Yes' ? 2 : v === 'No' ? 1 : 0;
+      const val = v === 'Yes' ? 2 : v === 'No' ? 1 : v === 'N/A' ? 3 : 0;
       return { value: [ki, fi, val], label: { color: val === 2 ? palette.onDark : palette.ink } };
     }));
     const option: Opt = {
-      tooltip: tooltip({ formatter: (p: { value: number[] }) => `<b>${mohScores[p.value[1]].label}</b><br/>${PPE_ITEMS[keys[p.value[0]]]}: ${['not recorded', 'not available', 'available'][p.value[2]]}` }),
+      tooltip: tooltip({ formatter: (p: { value: number[] }) => `<b>${mohScores[p.value[1]].label}</b><br/>${PPE_ITEMS[keys[p.value[0]]]}: ${['not recorded', 'not available', 'available', 'not applicable'][p.value[2]]}` }),
       grid: grid({ top: 8, bottom: 40 }),
       xAxis: categoryAxis(keys.map((k) => PPE_ITEMS[k]), { position: 'top', axisLabel: { color: palette.inkMuted, fontFamily: FONT, fontSize: 10, interval: 0, rotate: 35 } }),
       yAxis: categoryAxis(mohOptions, { inverse: true, axisLabel: { color: palette.inkSoft, fontFamily: FONT, fontSize: 11, width: 210, overflow: 'truncate' } }),
-      visualMap: { type: 'piecewise', orient: 'horizontal', left: 'center', bottom: 0, itemWidth: 14, itemHeight: 10, textStyle: { fontFamily: FONT, color: palette.inkSoft, fontSize: 11 }, pieces: [{ value: 2, label: 'Available', color: palette.ag600 }, { value: 1, label: 'Not available', color: palette.sand }, { value: 0, label: 'Not recorded', color: palette.ag50 }] },
-      series: [{ type: 'heatmap', data: cells, label: { show: true, fontFamily: FONT, fontSize: 10, formatter: (p: { value: number[] }) => ['', 'No', 'Yes'][p.value[2]] }, itemStyle: { borderColor: palette.card, borderWidth: 3, borderRadius: 0 } }]
+      visualMap: { type: 'piecewise', orient: 'horizontal', left: 'center', bottom: 0, itemWidth: 14, itemHeight: 10, textStyle: { fontFamily: FONT, color: palette.inkSoft, fontSize: 11 }, pieces: [{ value: 2, label: 'Available', color: palette.ag600 }, { value: 1, label: 'Not available', color: palette.sand }, { value: 3, label: 'Not applicable', color: palette.border }, { value: 0, label: 'Not recorded', color: palette.ag50 }] },
+      series: [{ type: 'heatmap', data: cells, label: { show: true, fontFamily: FONT, fontSize: 10, formatter: (p: { value: number[] }) => ['', 'No', 'Yes', 'N/A'][p.value[2]] }, itemStyle: { borderColor: palette.card, borderWidth: 3, borderRadius: 0 } }]
     };
     return { option, table: { columns: ['Facility', 'Unit assessed', ...keys.map((k) => PPE_ITEMS[k])], rows: mohScores.map((m) => [m.rec.facility, unitOf(m.rec), ...keys.map((k) => m.rec.items[`B8${k}`] || '')]) } };
   }, [mohScores, mohOptions]);

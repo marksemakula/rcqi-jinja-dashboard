@@ -527,8 +527,10 @@ var FORM_DEFS = [
     description: 'Assesses infection prevention and control capacity across eight thematic areas. The tool may be ' +
       'self-administered by the facility IPC team (internal) or completed by an external assessor during support ' +
       'supervision. It may cover the whole facility or one ward or unit: record the unit assessed, and submit one form ' +
-      'for each unit. Verify each response against the evidence indicated. The dashboard scores each thematic area: ' +
-      'a compliant answer scores 1, graded answers score 1, 0.5 or 0, and N/A items are excluded.',
+      'for each unit. Verify each response against the evidence indicated. Choose N/A where an item does not apply to ' +
+      'the facility or unit assessed (for example bed spacing in a unit without beds, or triage in a unit that does not ' +
+      'triage). The dashboard scores each thematic area: a compliant answer scores 1, graded answers score 1, 0.5 or 0, ' +
+      'and N/A items are left out of the score.',
     facilityMapped: true,
     retired: RETIRED_FACILITY_,
     extras: FACILITY_EXTRAS_,
@@ -544,7 +546,7 @@ var FORM_DEFS = [
       { type: 'text', key: 'focalPerson', title: 'Institutional IPC focal person: name and contact details', required: false },
     ], unitIpcItems_(), [
       { type: 'section', title: 'Area 1. IPC programme' },
-      { type: 'grid', key: 'g_p', title: 'Area 1. IPC programme', required: true, columns: LISTS.yn,
+      { type: 'grid', key: 'g_p', title: 'Area 1. IPC programme', required: true, columns: LISTS.ynna,
         help: 'Focal person training: certified IPC training at General Hospital and above; MoH structured training at lower levels.',
         rows: rows_([
           ['P1a', 'At least one dedicated IPC focal person is in charge of IPC activities'],
@@ -562,16 +564,16 @@ var FORM_DEFS = [
       { type: 'mc', key: 'T1', code: 'T1', title: 'T1. Does the facility have ongoing or continuous IPC education or training at least annually?', required: true,
         options: ['Yes, monthly', 'Yes, quarterly', 'No, IPC education and training is given as needed (not on a regular basis)',
           'No, none currently scheduled or planned'] },
-      { type: 'grid', key: 'g_t', title: 'Area 2. Orientation', required: true, columns: LISTS.yn, rows: rows_([
+      { type: 'grid', key: 'g_t', title: 'Area 2. Orientation', required: true, columns: LISTS.ynna, rows: rows_([
         ['T2', 'All health workers receive orientation on IPC SOPs and guidelines upon deployment'],
         ['T3', 'All new cleaning staff receive orientation on IPC SOPs and guidelines upon deployment']
       ]) },
       { type: 'section', title: 'Area 3. IPC guidelines, SOPs and IEC materials', help: 'Ask to see each document.' },
-      { type: 'grid', key: 'g_g1', title: 'Area 3. National guidelines', required: true, columns: LISTS.yn, rows: rows_([
+      { type: 'grid', key: 'g_g1', title: 'Area 3. National guidelines', required: true, columns: LISTS.ynna, rows: rows_([
         ['G1', 'Up-to-date national IPC guidelines are available']
       ]) },
       { type: 'grid', key: 'g_g2', title: 'G2. Locally adapted or developed SOPs or guidelines are available for', required: true,
-        columns: LISTS.yn, rows: rows_([
+        columns: LISTS.ynna, rows: rows_([
           ['G2a', 'Hand hygiene'], ['G2b', 'Decontamination of medical devices'], ['G2c', 'Environmental cleaning'],
           ['G2d', 'Healthcare waste management'], ['G2e', 'Donning and doffing of PPE'], ['G2f', 'Linen management'],
           ['G2g', 'Injection safety'], ['G2h', 'Healthcare worker protection and safety'], ['G2i', 'Aseptic techniques'],
@@ -593,12 +595,12 @@ var FORM_DEFS = [
       { type: 'section', title: 'Area 5. Multimodal strategies',
         help: 'Multimodal strategies combine measures such as system change, training and education, monitoring and feedback, reminders and communication, and a culture of safety. Review reports of interventions for verification.' },
       { type: 'grid', key: 'g_m1', title: 'M1. Multimodal strategies are used to implement IPC interventions that improve', required: true,
-        columns: LISTS.yn, rows: rows_([
+        columns: LISTS.ynna, rows: rows_([
           ['M1a', 'Hand hygiene'], ['M1b', 'Safe injection practices'],
           ['M1c', 'Decontamination of medical instruments and devices'], ['M1d', 'Environmental cleaning']
         ]) },
       { type: 'section', title: 'Area 6. Monitoring of IPC practices' },
-      { type: 'grid', key: 'g_o', title: 'Area 6. Monitoring and feedback', required: true, columns: LISTS.yn, rows: rows_([
+      { type: 'grid', key: 'g_o', title: 'Area 6. Monitoring and feedback', required: true, columns: LISTS.ynna, rows: rows_([
         ['O1', 'The facility monitors the implementation of staff IPC practices at least quarterly (report of monitoring and feedback)'],
         ['O5', 'Timely and regular feedback of audit reports is given to key stakeholders (verify feedback reports)']
       ]) },
@@ -608,14 +610,14 @@ var FORM_DEFS = [
         required: true, options: LISTS.ynna, help: 'Choose N/A if hand hygiene is not monitored.' },
       { type: 'number', key: 'hhRate', title: 'O4. Hand hygiene compliance rate from the last quarter\'s WHO assessment (%)', required: false, min: 0, max: 100 },
       { type: 'section', title: 'Area 7. Workload, staffing and bed occupancy' },
-      { type: 'grid', key: 'g_w', title: 'Area 7. Workload, staffing and bed occupancy', required: true, columns: LISTS.yn, rows: rows_([
+      { type: 'grid', key: 'g_w', title: 'Area 7. Workload, staffing and bed occupancy', required: true, columns: LISTS.ynna, rows: rows_([
         ['W1', 'Screening and triage are done according to existing guidelines and SOPs to prioritise care and isolation'],
         ['W2', 'Staffing is sufficient to provide clinical services safely (1 nurse per 4 patients with basic needs)'],
         ['W3', 'Bed occupancy is kept to one patient per bed'],
         ['W4', 'Adequate spacing of at least one metre between patient beds is ensured']
       ]) },
       { type: 'section', title: 'Area 8. Built environment, materials and equipment for IPC' },
-      { type: 'grid', key: 'g_b1', title: 'Area 8a. Water, hand hygiene and power', required: true, columns: LISTS.yn, rows: rows_([
+      { type: 'grid', key: 'g_b1', title: 'Area 8a. Water, hand hygiene and power', required: true, columns: LISTS.ynna, rows: rows_([
         ['B1', 'Water is available at all times and in sufficient quantity for all uses'],
         ['B3', 'There is a reservoir to supply water to the facility for at least 48 hours'],
         ['B4', 'Functional hand hygiene stations are available at all service points (hand rub or soap and water with clean single use towels)'],
@@ -627,20 +629,20 @@ var FORM_DEFS = [
       { type: 'number', key: 'sdp', title: 'Number of service delivery points', required: false, min: 0, max: 5000 },
       { type: 'text', key: 'hhMissing', title: 'If hand hygiene stations are not functional everywhere, what is missing?', required: false },
       { type: 'mc', key: 'B7', code: 'B7', title: 'B7. Has there been any stockout of PPE in the last quarter?', required: true,
-        options: LISTS.yn, help: 'For this item No is the desirable answer and it is scored in reverse.' },
+        options: LISTS.ynna, help: 'For this item No is the desirable answer and it is scored in reverse.' },
       { type: 'grid', key: 'g_b8', title: 'B8. Appropriate PPE is available for all health staff including cleaners at the time of assessment', required: true,
-        columns: LISTS.yn, rows: rows_([
+        columns: LISTS.ynna, rows: rows_([
           ['B8a', 'Gloves'], ['B8b', 'Surgical masks'], ['B8c', 'Respirators (N95)'], ['B8d', 'Eye protection'],
           ['B8e', 'Gowns (delivery and theatre)'], ['B8f', 'Plastic aprons'], ['B8g', 'Heavy duty gloves'],
           ['B8h', 'Heavy duty aprons'], ['B8i', 'Gum boots']
         ]) },
       { type: 'grid', key: 'g_b9', title: 'B9. There has been a stockout lasting over one week during the last quarter', required: true,
-        columns: LISTS.yn, help: 'For these items No is the desirable answer and they are scored in reverse.', rows: rows_([
+        columns: LISTS.ynna, help: 'For these items No is the desirable answer and they are scored in reverse.', rows: rows_([
           ['B9a', 'Gloves'], ['B9b', 'Surgical masks'], ['B9c', 'Respirators (N95)'], ['B9d', 'Eye protection'],
           ['B9e', 'Gowns (delivery and theatre)'], ['B9f', 'Plastic aprons'], ['B9g', 'Heavy duty gloves'],
           ['B9h', 'Heavy duty aprons'], ['B9i', 'Gum boots']
         ]) },
-      { type: 'grid', key: 'g_b10', title: 'Area 8c. Waste management', required: true, columns: LISTS.yn,
+      { type: 'grid', key: 'g_b10', title: 'Area 8c. Waste management', required: true, columns: LISTS.ynna,
         help: 'The assessor should check segregation practice at the point of generation.', rows: rows_([
           ['B10', 'Colour-coded bins and liners for infectious and non-infectious waste and puncture-proof sharps boxes are available at all waste generation points'],
           ['B11', 'Waste is segregated appropriately (infectious, non-infectious and sharps) at the point of generation'],
@@ -652,12 +654,12 @@ var FORM_DEFS = [
       { type: 'number', key: 'sdpBins', title: 'Number of service delivery points with correctly colour-coded bins, liners and sharps boxes', required: false, min: 0, max: 5000 },
       { type: 'checkbox', key: 'disposal', title: 'B13. How is infectious waste disposed of?', required: false,
         help: 'Select all that apply.', options: ['Incinerator', 'Autoclave', 'Placenta pit', 'Burn pit', 'Transported offsite for disposal'] },
-      { type: 'grid', key: 'g_b17', title: 'B17. Cleaning and disinfection supplies are available', required: true, columns: LISTS.yn, rows: rows_([
+      { type: 'grid', key: 'g_b17', title: 'B17. Cleaning and disinfection supplies are available', required: true, columns: LISTS.ynna, rows: rows_([
         ['B17a', 'At least 4 buckets'], ['B17b', 'Mop and squeezer (one per area)'], ['B17c', 'Towels'],
         ['B17d', 'Cleaning solution (detergent)'], ['B17e', 'Stirring stick for chlorine preparation'],
         ['B17f', 'Chlorine (liquid or crystal form)']
       ]) },
-      { type: 'grid', key: 'g_b18', title: 'Area 8d. Environmental cleaning', required: true, columns: LISTS.yn, rows: rows_([
+      { type: 'grid', key: 'g_b18', title: 'Area 8d. Environmental cleaning', required: true, columns: LISTS.ynna, rows: rows_([
         ['B18', 'Cleaning buckets are clearly labelled and arranged in the correct order for cleaning and disinfection'],
         ['B19', 'Cleaning staff (including contracted staff) are trained in proper cleaning upon employment and at least quarterly']
       ]) },
@@ -668,7 +670,7 @@ var FORM_DEFS = [
         required: true, help: 'Answer Yes if high-touch cleaning is included in the main cleaning schedule.',
         options: ['Yes, available, up to date and properly completed', 'No, available and up to date but not properly completed',
           'No, available but not up to date', 'No, not available'] },
-      { type: 'grid', key: 'g_b22', title: 'Area 8e. Medical device processing', required: true, columns: LISTS.yn, rows: rows_([
+      { type: 'grid', key: 'g_b22', title: 'Area 8e. Medical device processing', required: true, columns: LISTS.ynna, rows: rows_([
         ['B22', 'There is a dedicated, identified clean area for decontamination and sterilisation of medical devices'],
         ['B23', 'There is a functional sterilisation mechanism for medical instruments (check for a working autoclave)'],
         ['B24', 'Mechanical or chemical indicators are used to monitor sterilisation at least daily'],
@@ -676,7 +678,7 @@ var FORM_DEFS = [
         ['B26', 'Disinfected and sterile medical equipment is readily available for use']
       ]) },
       { type: 'paragraph', key: 'sterileWhy', title: 'If sterile equipment is not readily available, explain why and the plan to make it available', required: false },
-      { type: 'grid', key: 'g_b28', title: 'Area 8f. Isolation facilities', required: true, columns: LISTS.yn,
+      { type: 'grid', key: 'g_b28', title: 'Area 8f. Isolation facilities', required: true, columns: LISTS.ynna,
         help: 'District hospital and above: at least 2 beds with a hand hygiene facility, dedicated sanitary facilities and space for donning and doffing PPE. HC IV and below: an identified space for temporarily holding a patient awaiting transfer.', rows: rows_([
           ['B28', 'The facility has an identified safe isolation area where patients with highly infectious diseases can be kept']
         ]) },
@@ -1752,7 +1754,7 @@ function applyFormNames() {
 }
 
 /** Changes when the form definitions change, so upgradeForms knows which forms are already up to date. */
-var UPGRADE_VERSION = '2026-12-01 unit IPC focal person and WIT meetings in both IPC tools';
+var UPGRADE_VERSION = '2026-12-02 N/A on every Yes or No item of the MoH IPC tool';
 var UPGRADE_BUDGET_MS = 4 * 60 * 1000;
 
 /** Forms that upgradeForms() may change in place (the QI Collaborative Register is new, so addMissingForms creates it). */
@@ -1769,6 +1771,33 @@ var ITEM_TYPE_FOR_ = {
  * and reapplies the branching. Existing questions are matched by title and type and never removed or renamed.
  * Returns the titles added. With dryRun nothing is changed.
  */
+/**
+ * Adds the answer choices that a definition now offers (such as N/A) to an existing grid or plain single-choice
+ * question, at the end of its list. A choice is never removed, renamed or moved, so recorded answers keep their
+ * meaning; questions that route to other pages or take an Other answer are left alone. Returns true when choices
+ * were added (or, in a dry run, would be).
+ */
+function widenChoices_(item, it, dryRun) {
+  var have, want, apply;
+  if (it.type === 'grid' && it.columns) {
+    var grid = item.asGridItem();
+    have = grid.getColumns();
+    want = it.columns;
+    apply = function () { grid.setColumns(want); };
+  } else if (it.type === 'mc' && it.options && !it.routes && !it.other) {
+    var mc = item.asMultipleChoiceItem();
+    have = mc.getChoices().map(function (c) { return c.getValue(); });
+    want = it.options;
+    apply = function () { mc.setChoiceValues(want); };
+  } else {
+    return false;
+  }
+  if (want.length <= have.length) return false;
+  for (var i = 0; i < have.length; i++) if (have[i] !== want[i]) return false;
+  if (!dryRun) apply();
+  return true;
+}
+
 function syncFormItems_(form, def, dryRun, directory) {
   var removed = [], kept = [];
   var before = form.getItems();
@@ -1799,6 +1828,7 @@ function syncFormItems_(form, def, dryRun, directory) {
   };
   var found = {};
   var added = [];
+  var widened = [];
   var matched = 0;
   var cursor = 0;
   if (meta.length && meta[0].type == FormApp.ItemType.IMAGE) cursor = 1; // keep the seal first
@@ -1809,6 +1839,7 @@ function syncFormItems_(form, def, dryRun, directory) {
       found[it.key || it.title] = existing;
       cursor = Math.max(cursor, existing.getIndex() + 1);
       if (!dryRun && it.help && existing.getHelpText() !== it.help) existing.setHelpText(it.help);
+      if (widenChoices_(existing, it, dryRun)) widened.push(it.title);
       return;
     }
     added.push(it.title);
@@ -1818,7 +1849,7 @@ function syncFormItems_(form, def, dryRun, directory) {
     found[it.key || it.title] = item;
     cursor += 1;
   });
-  var result = { added: added, removed: removed, kept: kept, matched: matched, existing: questionCount };
+  var result = { added: added, widened: widened, removed: removed, kept: kept, matched: matched, existing: questionCount };
   if (dryRun) return result;
   if (def.description && form.getDescription() !== def.description) form.setDescription(def.description);
   applyRoutes_(def, found, directory || []);
@@ -1828,7 +1859,8 @@ function syncFormItems_(form, def, dryRun, directory) {
 /**
  * Run from the editor after pasting a new Code.gs: adds new questions to the live forms listed in
  * FORM_UPGRADE_KEYS, puts the Ministry of Health seal on every form, creates the notification tabs and refreshes the
- * journal project lists. Responses and existing questions are never changed. Safe to run more than once.
+ * journal project lists. Responses are never changed; an existing question only gains answer choices its definition
+ * now offers (see widenChoices_). Safe to run more than once.
  */
 function upgradeForms() {
   var props = PropertiesService.getScriptProperties();
@@ -1859,6 +1891,7 @@ function upgradeForms() {
     }
     var res = syncFormItems_(p.form, p.def, false, directory);
     Logger.log(p.def.short + ': ' + (res.added.length ? 'added ' + res.added.length + ' (' + res.added.slice(0, 3).join(' | ') + (res.added.length > 3 ? ' ...' : '') + ')' : 'nothing to add') +
+      (res.widened.length ? '; new answer choices on ' + res.widened.length + ' question(s)' : '') +
       (res.removed.length ? '; removed ' + res.removed.join(' | ') : '') + (res.kept.length ? '; kept (has responses) ' + res.kept.join(' | ') : '') + '; lists refreshed');
     var tab = ss.getSheetByName(p.def.tab);
     if (tab) {
