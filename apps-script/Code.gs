@@ -2584,6 +2584,81 @@ function sendTestAlert() {
   Logger.log('TEST ALERT: ' + result.status + ' to ' + result.sent.length + ' recipient(s). Remaining daily quota: ' + MailApp.getRemainingDailyQuota());
 }
 
+/** Midnight at the start of yesterday, Kampala time (UTC+3 all year), as a Date. */
+function heldSince_(now) {
+  var k = new Date(now.getTime() + 3 * 3600 * 1000);
+  return new Date(Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate() - 1) - 3 * 3600 * 1000);
+}
+
+/** CQI Alert Log rows (header first) held back by the daily email limit since a date and not yet sent in full. */
+function heldAlertRows_(rows, since) {
+  var out = [];
+  rows.forEach(function (r, i) {
+    if (i === 0) return;
+    var at = r[0] instanceof Date ? r[0] : new Date(r[0]);
+    var status = String(r[7] || '');
+    if (isNaN(at) || at < since) return;
+    if (!/^(Queued for the daily digest|Sent in the daily digest)/.test(status) || /sent in full/i.test(status)) return;
+    out.push({ row: i + 1, at: at, form: String(r[1]), facility: String(r[2]), status: status });
+  });
+  return out.sort(function (a, b) { return a.at - b.at; });
+}
+
+/**
+ * The submission a logged alert came from: the row of the form's tab submitted up to ten minutes before the alert
+ * was logged whose alert names the same facility (and unit), nearest first. Returns the row index in values, or -1.
+ */
+function findHeldSubmission_(def, values, held, alertRows, opts) {
+  var header = values[0];
+  var col = header.indexOf('Timestamp');
+  if (col < 0) return -1;
+  var best = -1, gap = Infinity;
+  for (var r = 1; r < values.length; r++) {
+    var ts = values[r][col] instanceof Date ? values[r][col] : new Date(values[r][col]);
+    var d = held.at - ts;
+    if (isNaN(d) || d < -60 * 1000 || d > 10 * 60 * 1000 || Math.abs(d) >= gap) continue;
+    var msg = submissionAlert_(def, header, values[r], alertRows, opts);
+    if (msg && msg.facility === held.facility) { best = r; gap = Math.abs(d); }
+  }
+  return best;
+}
+
+/**
+ * Run from the editor (Mark, 3 Dec 2026): sends in full, to today's CQI Alert List, every submission that the daily
+ * email limit held back for the morning digest since the start of yesterday, oldest first. Each CQI Alert Log row is
+ * marked "sent in full", so nothing goes twice. Stops, and says so, if the day's email allowance runs out.
+ */
+function sendHeldAlertsInFull() {
+  var ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID'));
+  var log = ss.getSheetByName(RCQI.alertLogTab);
+  var list = ss.getSheetByName(RCQI.alertTab);
+  if (!log || !list) return;
+  var held = heldAlertRows_(log.getDataRange().getValues(), heldSince_(new Date()));
+  var alertRows = list.getDataRange().getValues();
+  var opts = { tz: RCQI.timezone, directory: facilityDirectory_(ss) };
+  var logo = fetchLogo_(RCQI.emailLogoUrl);
+  opts.hasLogo = !!logo;
+  var mailer = mailApp_();
+  var tabs = {};
+  var sent = 0, missing = [];
+  for (var i = 0; i < held.length; i++) {
+    var h = held[i];
+    var def = FORM_DEFS.filter(function (d) { return d.short === h.form; })[0];
+    if (!def) { missing.push(h.form + ' (' + h.facility + ')'); continue; }
+    if (!tabs[def.key]) tabs[def.key] = ss.getSheetByName(def.tab).getDataRange().getValues();
+    var values = tabs[def.key];
+    var r = findHeldSubmission_(def, values, h, alertRows, opts);
+    if (r < 0) { missing.push(h.form + ' (' + h.facility + ')'); continue; }
+    var msg = submissionAlert_(def, values[0], values[r], alertRows, opts);
+    var result = deliverAlert_(msg, mailer, logo, 0);
+    if (result.queued) { Logger.log('STOPPED: the daily email allowance is used up; run again tomorrow for the rest.'); break; }
+    if (!result.sent.length) { missing.push(h.form + ' (' + h.facility + '): ' + result.status); continue; }
+    log.getRange(h.row, 8).setValue(h.status + '; sent in full ' + Utilities.formatDate(new Date(), RCQI.timezone, 'd MMM yyyy HH:mm') + ' to ' + result.sent.join(', '));
+    sent += 1;
+  }
+  Logger.log('HELD ALERTS: ' + sent + ' of ' + held.length + ' sent in full' + (missing.length ? '; not sent: ' + missing.join('; ') : '') + '. Remaining daily quota: ' + mailer.quota());
+}
+
 /**
  * Run once from the editor: creates the CQI Alert List and CQI Alert Log tabs (the list starts with the script owner)
  * and the daily digest trigger. Safe to run more than once. Add the people to alert on the CQI Alert List tab.
