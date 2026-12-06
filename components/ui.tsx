@@ -76,9 +76,11 @@ export interface ChartCardProps {
   actions?: ReactNode;
   children?: ReactNode;
   hint?: string;
+  /** An anchor for links and scrolling to the card. */
+  id?: string;
 }
 
-export function ChartCard({ title, subtitle, option, height = 300, onClick, table, span = 1, empty, emptyText, actions, children, hint }: ChartCardProps) {
+export function ChartCard({ title, subtitle, option, height = 300, onClick, table, span = 1, empty, emptyText, actions, children, hint, id }: ChartCardProps) {
   const [view, setView] = useState<'chart' | 'table'>('chart');
   const [expanded, setExpanded] = useState(false);
   useEffect(() => {
@@ -99,7 +101,7 @@ export function ChartCard({ title, subtitle, option, height = 300, onClick, tabl
   );
 
   const card = (
-    <section className={`card span-${span}${expanded ? ' expanded' : ''}`} aria-label={title}>
+    <section id={id} className={`card span-${span}${expanded ? ' expanded' : ''}`} aria-label={title}>
       <header className="card-head">
         <div>
           <h3>{title}</h3>

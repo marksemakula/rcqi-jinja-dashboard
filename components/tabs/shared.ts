@@ -23,6 +23,8 @@ export interface TabProps {
   forms: Partial<Record<FormKey, FormMeta>>;
   mode: Mode;
   go: (tab: TabId, focus?: string) => void;
+  /** Changes the dashboard filters, as the filter bar does (used by the switch on the assessments line list). */
+  setFilters?: (patch: Partial<Filters>) => void;
   focus?: string | null;
   generatedAt?: string | null;
   /** Every DHIS2 facility in Busoga, for matching facility names typed in the forms. */

@@ -1,7 +1,7 @@
 'use client';
 
-import { useMemo } from 'react';
-import { ChartCard, Kpi, SectionTitle } from '../ui';
+import { useMemo, useState } from 'react';
+import { ChartCard, DataTable, Kpi, SectionTitle, Segmented, Select } from '../ui';
 import type { TabProps } from './shared';
 import { FIVE_S_DOMAINS, HFQAP_MODULES, HH_MOMENTS, BASIC_IPC_DOMAINS } from '@/lib/catalogue';
 import { categoryAxis, FONT, grid, heatCell, heatVisualMap, tooltip } from '@/lib/chart';
@@ -9,7 +9,9 @@ import { countBy, fmtInt, fmtPct, latestBy, mean, monthKey, monthRange, shortMon
 import { buildJournal, entriesFor, filterProjects } from '@/lib/journal';
 import { palette } from '@/lib/palette';
 import { hhMoments, hhTotals, scoreBasicIpc, scoreFiveS, scoreHfqap, scoreMohIpc } from '@/lib/scoring';
-import { facilityAverages, latestByUnit } from '@/lib/units';
+import { facilityAverages, latestByUnit, unitLabel, UNIT_NOT_RECORDED } from '@/lib/units';
+import { ALL, EXTERNAL, filterDataset, SELF } from '@/lib/filters';
+import { ASSESSMENT_TOOLS, assessmentList, EXTERNAL_LABEL, INTERNAL, kindCounts, LINE_LIST_COLUMNS, lineListRow } from '@/lib/assessments';
 
 const TOOLS = [
   { key: 'hsr', label: 'Patient safety reports', tab: 'safety' },
@@ -21,7 +23,9 @@ const TOOLS = [
   { key: 'qij', label: 'QI journal entries', tab: 'journal' }
 ] as const;
 
-export default function Overview({ data, filters, go }: TabProps) {
+type KindChoice = 'All' | typeof INTERNAL | typeof EXTERNAL_LABEL;
+
+export default function Overview({ data, all, filters, go, setFilters }: TabProps) {
   const months = useMemo(() => {
     const keys = [...data.hsr, ...data.hh, ...data.fives, ...data.ipcBasic, ...data.ipcMoh, ...data.hfqap].map((r) => monthKey(r.date)).filter(Boolean).sort();
     // Journal entries are not period-filtered, so they never stretch the month axis beyond the selected period.
@@ -139,9 +143,38 @@ export default function Overview({ data, filters, go }: TabProps) {
     return out;
   }, [data]);
 
+  // The line list of assessments done: every entry of the five assessment tools for the selected period, place and
+  // department. Both kinds are read here, so the switch can show how many of each there are whichever one is chosen.
+  const [toolChoice, setToolChoice] = useState<string>(ALL);
+  const listed = useMemo(() => assessmentList(filterDataset(all, { ...filters, assessment: ALL })), [all, filters]);
+  const ofTool = useMemo(() => {
+    const t = ASSESSMENT_TOOLS.find((x) => x.label === toolChoice);
+    return t ? listed.filter((r) => r.tool === t.key) : listed;
+  }, [listed, toolChoice]);
+  const kinds = kindCounts(ofTool);
+  const kind: KindChoice = filters.assessment === SELF ? INTERNAL : filters.assessment === EXTERNAL ? EXTERNAL_LABEL : 'All';
+  const shown = kind === 'All' ? ofTool : ofTool.filter((r) => r.kind === kind);
+  const lineList = { columns: LINE_LIST_COLUMNS, rows: shown.map(lineListRow) };
+  // The switch sets the Type of assessment filter itself, so the tiles, charts and address follow the list.
+  const chooseKind = (v: KindChoice) => setFilters?.({ assessment: v === INTERNAL ? SELF : v === EXTERNAL_LABEL ? EXTERNAL : ALL });
+  const openRow = (row: (string | number | null | undefined)[]) => {
+    const t = ASSESSMENT_TOOLS.find((x) => x.label === row[1]);
+    if (!t) return;
+    const facility = String(row[3] ?? '');
+    const unit = String(row[4] ?? '');
+    if (t.key === 'hfqap') go('hfqap', facility);
+    else if (t.key === 'ipcBasic') go('ipc', unitLabel({ id: '', items: {}, facility, unit: unit === UNIT_NOT_RECORDED ? '' : unit }));
+    else go(t.tab);
+  };
+  const assessed = useMemo(() => kindCounts(assessmentList(data)), [data]);
+  const toList = () => document.getElementById('assessments-done')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const listSummary = kind === 'All'
+    ? `${kinds.all} assessment${kinds.all === 1 ? '' : 's'}: ${kinds.internal} internal, ${kinds.external} external${kinds.notRecorded ? `, ${kinds.notRecorded} with the type not recorded` : ''}.`
+    : `${shown.length} ${kind.toLowerCase()} assessment${shown.length === 1 ? '' : 's'} of ${kinds.all} in all.`;
+
   return (
     <div className="tab">
-      <SectionTitle title="Regional quality at a glance" text="Headline results across all CQI tools for the selected period. Select any tile, cell or bar to explore the detail." />
+      <SectionTitle title="Regional quality at a glance" text="Headline results across all CQI tools for the selected period. Scores use the latest assessment of each facility, department or unit; every assessment is listed under Assessments done, at the foot of the page. Select any tile, cell or bar to explore the detail." />
       <div className="kpis">
         <button type="button" className="kpi-btn" onClick={() => go('safety')}><Kpi label="Patient safety reports" value={fmtInt(kpis.hsr.n)} sub={`${fmtPct(kpis.hsr.resolvedPct)} resolved`} spark={kpis.hsr.spark} /></button>
         <button type="button" className="kpi-btn" onClick={() => go('hand')}><Kpi label="Hand hygiene compliance" value={fmtPct(kpis.hh.compliance)} sub={`${fmtInt(kpis.hh.opp)} opportunities observed`} spark={kpis.hh.spark} /></button>
@@ -149,6 +182,7 @@ export default function Overview({ data, filters, go }: TabProps) {
         <button type="button" className="kpi-btn" onClick={() => go('ipc')}><Kpi label="Basic IPC rated Green" value={`${kpis.basic.green} of ${kpis.basic.n}`} sub={`Average core score ${fmtPct(kpis.basic.mean)}`} /></button>
         <button type="button" className="kpi-btn" onClick={() => go('ipc')}><Kpi label="IPC tool average (MoH 2024)" value={fmtPct(kpis.moh.mean)} sub={`${kpis.moh.n} facilities or units, latest assessment`} /></button>
         <button type="button" className="kpi-btn" onClick={() => go('hfqap')}><Kpi label="HFQAP average score" value={fmtPct(kpis.hfq.mean)} sub={kpis.hfq.n ? `Mean star rating ${kpis.hfq.stars?.toFixed(1)} of 5` : 'No assessments'} /></button>
+        <button type="button" className="kpi-btn" onClick={toList}><Kpi label="Assessments done" value={fmtInt(assessed.all)} sub={`${assessed.internal} internal, ${assessed.external} external`} /></button>
         <button type="button" className="kpi-btn" onClick={() => go('journal')}><Kpi label="QI projects" value={String(journal.length)} sub={`${journal.filter((p) => p.status === 'Active').length} active, ${journal.reduce((n, p) => n + p.changes.length, 0)} changes tested`} /></button>
       </div>
       <div className="grid">
@@ -173,6 +207,19 @@ export default function Overview({ data, filters, go }: TabProps) {
         <ChartCard span={3} title="Facility quality matrix" subtitle="Latest score per facility in each facility-level tool; for IPC assessed unit by unit, the average of the units' latest scores. Select a facility to open its HFQAP profile." option={matrix.option}
           height={Math.max(220, 64 + matrix.facilities.length * 36)} table={matrix.table} empty={!matrix.facilities.length}
           onClick={(p) => { const f = matrix.facilities[(p.value as number[])[1]]; if (f) go('hfqap', f); }} />
+        <ChartCard id="assessments-done" span={3} title="Assessments done"
+          subtitle="Every 5S, hand hygiene, IPC and HFQAP assessment for the selected period, district, facility and department, newest first. Select a row to open its tool's page."
+          table={lineList} empty={!listed.length} emptyText="No assessments match the current filters.">
+          <div className="toolbar list-tools">
+            <div className="toolbar-field"><span>Type of assessment</span>
+              <Segmented<KindChoice> label="Type of assessment" value={kind} onChange={chooseKind}
+                options={[{ id: 'All', label: `All (${kinds.all})` }, { id: INTERNAL, label: `Internal (${kinds.internal})` }, { id: EXTERNAL_LABEL, label: `External (${kinds.external})` }]} />
+            </div>
+            <Select label="Tool" value={toolChoice} options={ASSESSMENT_TOOLS.map((t) => t.label)} onChange={setToolChoice} allLabel="All tools" />
+          </div>
+          <p className="card-sub list-summary" role="status">{listSummary}</p>
+          {shown.length ? <DataTable table={lineList} maxRows={500} onRowClick={openRow} /> : <p className="card-sub pad">{kind === 'All' ? 'No assessments with this tool match the current filters.' : `No ${kind.toLowerCase()} assessments match the current filters.`}</p>}
+        </ChartCard>
       </div>
     </div>
   );

@@ -166,8 +166,8 @@ export default function Dashboard({ directory = [], busoga = [] }: { directory?:
     }
   }, []);
 
-  const props: TabProps = { data: filtered, all: dataset, filters, forms: payload?.forms || {}, mode, go, focus, generatedAt: payload?.generatedAt || null, directory };
   const setF = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }));
+  const props: TabProps = { data: filtered, all: dataset, filters, forms: payload?.forms || {}, mode, go, focus, generatedAt: payload?.generatedAt || null, directory, setFilters: setF };
   const setPeriod = (p: Preset) => setF({ preset: p, ...(p === filters.preset ? {} : periodDefaults(p)) });
   const changed = filters.preset !== DEFAULT_FILTERS.preset || filters.district !== ALL || filters.facility !== ALL || filters.department !== ALL || filters.assessment !== ALL;
   // The pages built from the facility assessment tools, where self-assessments and external assessments can be told apart.
