@@ -42,12 +42,20 @@ export const palette = {
   greyDark: '#404040',
   // The Public Health Department line on the landing page (Mark, 16 Nov 2026)
   maroon: '#800000',
-  // Score bands (Mark, 6 Dec 2026): red, yellow and green for scores, blue for full marks. Always shown with a key and
-  // the value itself; white text on red, green and blue, dark ink on yellow.
+  // Score bands (Mark, 6 Dec 2026): red, yellow and green for scores, blue only above 100%. Always shown with a key and
+  // the value itself.
   perfRed: '#C62828',
   perfYellow: '#F2C12E',
   perfGreen: '#2E7D32',
   perfBlue: '#1F5FA6',
+  // The light and dark ends of each score colour (Mark, 6 Dec 2026: intensity by percentage). A score is shaded between
+  // them by where it sits in its band, so a higher score is a deeper shade of its colour.
+  perfRedLight: '#F4A7A0',
+  perfRedDark: '#A31515',
+  perfYellowLight: '#FFE88A',
+  perfYellowDark: '#D9A400',
+  perfGreenLight: '#A8D5A2',
+  perfGreenDark: '#1B5E20',
   // Reserved status colours (always shown with an icon and a label); good and bad match the score band green and red,
   // warn stays a deeper yellow so its icon reads on light backgrounds.
   statusGood: '#2E7D32',

@@ -5,7 +5,7 @@ import { ChartCard, Kpi, SectionTitle } from '../ui';
 import AssessmentList from '../AssessmentList';
 import type { TabProps } from './shared';
 import { FIVE_S_DOMAINS, HFQAP_MODULES, HH_MOMENTS, BASIC_IPC_DOMAINS } from '@/lib/catalogue';
-import { categoryAxis, FONT, grid, heatCell, heatVisualMap, scoreCell, scoreVisualMap, tooltip } from '@/lib/chart';
+import { categoryAxis, FONT, grid, heatCell, heatVisualMap, scoreGridSeries, scoreLegend, scoreLegendSeries, tooltip } from '@/lib/chart';
 import { countBy, fmtInt, fmtPct, latestBy, mean, monthKey, monthRange, shortMonth } from '@/lib/format';
 import { buildJournal, entriesFor, filterProjects } from '@/lib/journal';
 import { palette } from '@/lib/palette';
@@ -107,13 +107,8 @@ export default function Overview({ data, all, filters, go, setFilters }: TabProp
         grid: grid({ top: 8, bottom: 56 }),
         xAxis: categoryAxis(cols, { position: 'top', axisLabel: { color: palette.inkMuted, fontFamily: FONT, fontSize: 11, interval: 0 } }),
         yAxis: categoryAxis(facilities, { inverse: true, axisLabel: { color: palette.inkSoft, fontFamily: FONT, fontSize: 11, width: 190, overflow: 'truncate' } }),
-        visualMap: scoreVisualMap(),
-        series: [{
-          type: 'heatmap', data: cells.map(([x, y, v]) => scoreCell(x, y, v)),
-          label: { show: true, fontFamily: FONT, fontSize: 11, fontWeight: 700, formatter: (p: { value: (number | string)[] }) => (p.value[2] === '-' ? '' : `${p.value[2]}%`) },
-          itemStyle: { borderColor: palette.card, borderWidth: 3, borderRadius: 0 },
-          emphasis: { itemStyle: { borderColor: palette.ag900, borderWidth: 2 } }
-        }]
+        legend: scoreLegend(),
+        series: [scoreGridSeries(cells.map(([x, y, v]) => ({ x, y, v: v === '-' ? null : v }))), ...scoreLegendSeries()]
       },
       table: { columns: ['Facility', ...cols], rows: facilities.map((f, fi) => [f, ...[0, 1, 2].map((ci) => { const v = cells[fi * 3 + ci][2]; return v === '-' ? null : v; })]) }
     };
@@ -185,7 +180,7 @@ export default function Overview({ data, all, filters, go, setFilters }: TabProp
             </ul>
           ) : <p className="card-sub pad">No data for the selected filters.</p>}
         </section>
-        <ChartCard span={3} title="Facility quality matrix" subtitle="Latest score per facility in each facility-level tool, coloured by score band; for IPC assessed unit by unit, the average of the units' latest scores. Select a facility to open its HFQAP profile." option={matrix.option}
+        <ChartCard span={3} title="Facility quality matrix" subtitle="Latest score per facility in each facility-level tool, each bar running to the score and shaded deeper the higher it is; an empty track means not assessed. For IPC assessed unit by unit, the average of the units' latest scores. Select a facility to open its HFQAP profile." option={matrix.option}
           height={Math.max(220, 64 + matrix.facilities.length * 36)} table={matrix.table} empty={!matrix.facilities.length}
           onClick={(p) => { const f = matrix.facilities[(p.value as number[])[1]]; if (f) go('hfqap', f); }} />
         <AssessmentList all={all} filters={filters} setFilters={setFilters} tools={ALL_TOOLS} onRow={openRow}

@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { ChartCard, Kpi, SectionTitle, Select } from '../ui';
 import type { TabProps } from './shared';
 import { FIVE_S_DOMAINS, FIVE_S_ITEMS } from '@/lib/catalogue';
-import { axisTooltip, categoryAxis, FONT, grid, hBarSeries, legend, lineSeries, pctAxis, scoreCell, scoreColour, scoreLegend, scoreLegendSeries, scoreVisualMap, tooltip, GREEN_FROM, type Opt } from '@/lib/chart';
+import { axisTooltip, categoryAxis, FONT, grid, hBarSeries, legend, lineSeries, pctAxis, scoreColour, scoreGridSeries, scoreLegend, scoreLegendSeries, tooltip, GREEN_FROM, type Opt } from '@/lib/chart';
 import { fmtDate, fmtPct, latestBy, mean, quarterKey } from '@/lib/format';
 import { context, pair, palette } from '@/lib/palette';
 import { scoreFiveS } from '@/lib/scoring';
@@ -66,14 +66,14 @@ export default function FiveS({ data, all, filters, forms, setFilters }: TabProp
 
   const heat = useMemo(() => {
     const sorted = latest.slice().sort((a, b) => b.s.pct - a.s.pct);
-    const cells = sorted.flatMap((l, ui) => l.s.domains.map((d, di) => scoreCell(di, ui, Math.round(d.pct))));
+    const cells = sorted.flatMap((l, ui) => l.s.domains.map((d, di) => ({ x: di, y: ui, v: Math.round(d.pct) })));
     const option: Opt = {
       tooltip: tooltip({ formatter: (p: { value: number[] }) => { const l = sorted[p.value[1]]; const d = l.s.domains[p.value[0]]; return `<b>${unitOf(l.rec)}</b><br/>${d.name}: ${d.score} of ${d.max} (${d.pct.toFixed(0)}%)`; } }),
       grid: grid({ top: 28, bottom: 56 }),
       xAxis: categoryAxis(FIVE_S_DOMAINS.map((d) => d.name), { position: 'top' }),
       yAxis: categoryAxis(sorted.map((l) => unitOf(l.rec)), { inverse: true, axisLabel: { color: palette.inkSoft, fontFamily: FONT, fontSize: 11, width: 150, overflow: 'truncate' } }),
-      visualMap: scoreVisualMap(),
-      series: [{ type: 'heatmap', data: cells, label: { show: true, formatter: (p: { value: number[] }) => `${p.value[2]}%`, fontFamily: FONT, fontSize: 11, fontWeight: 700 }, itemStyle: { borderColor: palette.card, borderWidth: 3, borderRadius: 0 }, emphasis: { itemStyle: { borderColor: palette.ag900, borderWidth: 2 } } }]
+      legend: scoreLegend(),
+      series: [scoreGridSeries(cells), ...scoreLegendSeries()]
     };
     return { option, sorted };
   }, [latest]);
@@ -127,10 +127,10 @@ export default function FiveS({ data, all, filters, forms, setFilters }: TabProp
         <Kpi label="Weakest domain" value={empty ? 'No data' : weakest.d.name} sub={empty ? undefined : `Average ${fmtPct(weakest.v)}`} />
       </div>
       <div className="grid">
-        <ChartCard span={2} title="5S score by department" subtitle="Coloured by score band. Select a department to focus the profile and trend." option={ranking.option} table={ranking.table} height={ranking.height} empty={empty} emptyText={emptyText}
+        <ChartCard span={2} title="5S score by department" subtitle="Coloured by score band, shaded deeper the higher the score. Select a department to focus the profile and trend." option={ranking.option} table={ranking.table} height={ranking.height} empty={empty} emptyText={emptyText}
           onClick={(p) => { const l = ranking.sorted[p.dataIndex as number]; if (l) setUnit(unit === unitOf(l.rec) ? 'All' : unitOf(l.rec)); }} />
         <ChartCard title="Domain profile" subtitle={sel ? `${unitOf(sel.rec)} against the hospital average.` : 'Hospital average. Select a department to compare.'} option={radar.option} table={radar.table} height={Math.max(360, ranking.height)} empty={empty} emptyText={emptyText} />
-        <ChartCard span={2} title="Department by domain" subtitle="Percentage of the domain maximum, coloured by score band. Select a cell to focus that department." option={heat.option} height={Math.max(260, 110 + heat.sorted.length * 30)} empty={empty} emptyText={emptyText}
+        <ChartCard span={2} title="Department by domain" subtitle="Each bar runs to the percentage of the domain maximum, shaded deeper the higher the score. Select a cell to focus that department." option={heat.option} height={Math.max(260, 110 + heat.sorted.length * 30)} empty={empty} emptyText={emptyText}
           onClick={(p) => { const l = heat.sorted[(p.value as number[])[1]]; if (l) setUnit(unitOf(l.rec)); }} />
         <ChartCard title="Lowest scoring items" subtitle="Average across departments, as a share of the 3 mark maximum." option={items.option} table={items.table} height={Math.max(300, 110 + heat.sorted.length * 30)} empty={empty} emptyText={emptyText} />
         <ChartCard span={3} title="5S score by quarter" subtitle={unit === 'All' ? 'Hospital average. Choose a department to add its trend.' : `${unit} against the hospital average.`} option={trend.option} table={trend.table} height={280} empty={empty} emptyText={emptyText} />

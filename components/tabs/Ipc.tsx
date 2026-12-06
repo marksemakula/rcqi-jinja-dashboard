@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ChartCard, DataTable, Drawer, Kpi, RagPill, SectionTitle, Segmented, Select, StatusTag } from '../ui';
 import type { TabProps } from './shared';
 import { BASIC_IPC_DOMAINS, MOH_IPC_AREAS, PPE_ITEMS } from '@/lib/catalogue';
-import { categoryAxis, FONT, FULL_MARKS, grid, hBarSeries, keyLegend, keySeries, legend, lineSeries, pctAxis, scoreColour, scoreLegend, scoreLegendSeries, tooltip, valueAxis, axisTooltip, type Opt } from '@/lib/chart';
+import { bandSwatch, categoryAxis, FONT, grid, hBarSeries, keyLegend, keySeries, legend, lineSeries, pctAxis, scoreColour, scoreLegend, scoreLegendSeries, shadeBetween, tooltip, valueAxis, axisTooltip, type Opt } from '@/lib/chart';
 import { fmtDate, fmtPct, mean, quarterKey } from '@/lib/format';
 import { ALL, assessmentKind, filterDataset } from '@/lib/filters';
 import SelfExternalCard from '../SelfExternal';
@@ -70,22 +70,26 @@ const RAG_LETTER = ['', 'R', 'A', 'G'];
 
 /**
  * A standard's average across assessments, rated with the tool's own Green and Amber thresholds for that standard
- * (as in the RAG matrix), and Full marks at 100%.
+ * (as in the RAG matrix) and shaded deeper the higher it sits within that rating. No average can pass 100%, so no blue.
  */
 type BasicDomain = (typeof BASIC_IPC_DOMAINS)[number];
 function domainRating(d: BasicDomain, v: number | null): string {
   if (v === null) return 'Not rated';
-  if (Math.round(v) >= FULL_MARKS) return 'Full marks';
   const scaled = (v / 100) * d.items;
   return scaled >= d.green - 1e-9 ? 'Green' : scaled >= d.amber - 1e-9 ? 'Amber' : 'Red';
 }
 const DOMAIN_KEY = [
-  { name: 'Red', color: ragColour.Red },
-  { name: 'Amber', color: ragColour.Amber },
-  { name: 'Green', color: ragColour.Green },
-  { name: 'Full marks', color: palette.perfBlue }
+  { name: 'Red', color: bandSwatch('red') },
+  { name: 'Amber', color: bandSwatch('yellow') },
+  { name: 'Green', color: bandSwatch('green') }
 ];
-const domainColour = (d: BasicDomain, v: number | null) => DOMAIN_KEY.find((k) => k.name === domainRating(d, v))?.color ?? palette.ag100;
+function domainColour(d: BasicDomain, v: number | null) {
+  if (v === null) return palette.ag100;
+  const amber = (d.amber / d.items) * 100;
+  const green = (d.green / d.items) * 100;
+  const r = domainRating(d, v);
+  return r === 'Green' ? shadeBetween('green', v, green, 100) : r === 'Amber' ? shadeBetween('yellow', v, amber, green) : shadeBetween('red', v, 0, amber);
+}
 
 export default function Ipc({ data, all, filters, forms, focus, setFilters }: TabProps) {
   // Both kinds of assessment, whatever the Type of assessment filter, for the self against external comparison.
@@ -306,7 +310,7 @@ export default function Ipc({ data, all, filters, forms, focus, setFilters }: Ta
             <ChartCard span={3} title="RAG status by standard" subtitle="Each cell shows the rating for one standard, by facility and unit assessed. Select a row to open its profile." option={matrix.option} table={matrix.table}
               height={Math.max(260, 150 + matrix.facilities.length * 34)} empty={basicEmpty} emptyText={`No Basic IPC assessments in this period${forms.ipcBasic?.shortUrl ? `. Submit at ${forms.ipcBasic.shortUrl}` : ''}.`}
               onClick={(p) => { const f = matrix.facilities[(p.value as number[])[1]]; if (f) setDrawer(f); }} />
-            <ChartCard span={2} title="Average score by standard" subtitle="Lowest standards first, each rated at its average with the tool's own Red, Amber and Green thresholds; blue is full marks. Linen is not a core standard." option={domainAvg.option} table={domainAvg.table} height={380} empty={basicEmpty} />
+            <ChartCard span={2} title="Average score by standard" subtitle="Lowest standards first, each rated at its average with the tool's own Red, Amber and Green thresholds and shaded deeper the higher the score. Linen is not a core standard." option={domainAvg.option} table={domainAvg.table} height={380} empty={basicEmpty} />
             <ChartCard title="Average core score by quarter" subtitle="All facilities, Uganda financial year quarters." option={basicTrend.option} table={basicTrend.table} height={380} empty={basicEmpty} />
             <ChartCard span={3} title="Unit WIT meetings" subtitle={`${WIT_SUBTITLE} ${basicWit.summary}`.trim()} option={basicWit.option} table={basicWit.table} height={basicWit.height} empty={basicWit.empty} emptyText={WIT_EMPTY} />
             <SelfExternalCard rows={basicVersus} score="Core score" countLabel="assessment" perFacilityNote="Core standards score (Yes answers among those that apply): the latest self-assessment and the latest external assessment of each facility, averaged over its units where units were assessed" />
@@ -327,7 +331,7 @@ export default function Ipc({ data, all, filters, forms, focus, setFilters }: Ta
           <div className="grid">
             <ChartCard title="Thematic area profile" subtitle={selectedMoh ? `${selectedMoh.label} against the regional average.` : 'Regional average. Choose a facility or unit above, or select a bar, to compare.'} option={radar.option} table={radar.table} height={380} empty={mohEmpty}
               emptyText={`No IPC Facility Assessment Tool submissions in this period${forms.ipcMoh?.shortUrl ? `. Submit at ${forms.ipcMoh.shortUrl}` : ''}.`} />
-            <ChartCard span={2} title="Overall score by facility" subtitle="Latest assessment of each facility and unit assessed, coloured by score band. Select a bar to compare it on the profile." option={mohRank.option} table={mohRank.table} height={Math.max(380, mohRank.height)} empty={mohEmpty}
+            <ChartCard span={2} title="Overall score by facility" subtitle="Latest assessment of each facility and unit assessed, coloured by score band and shaded deeper the higher the score. Select a bar to compare it on the profile." option={mohRank.option} table={mohRank.table} height={Math.max(380, mohRank.height)} empty={mohEmpty}
               onClick={(p) => { const m = mohRank.sorted[p.dataIndex as number]; if (m) setMohFacility(mohFacility === m.label ? 'All' : m.label); }} />
             <ChartCard span={2} title="PPE available at the time of assessment" subtitle="Item B8 of the tool, by facility and unit assessed." option={ppe.option} table={ppe.table} height={Math.max(240, 150 + mohScores.length * 32)} empty={mohEmpty} />
             <ChartCard title="Infectious waste disposal" subtitle="Methods in use (a facility may use several)." option={disposal.option} table={disposal.table} height={260} empty={mohEmpty} />

@@ -32,6 +32,12 @@
   --perf-yellow: #F2C12E;
   --perf-green: #2E7D32;
   --perf-blue: #1F5FA6;
+  --perf-red-light: #F4A7A0;
+  --perf-red-dark: #A31515;
+  --perf-yellow-light: #FFE88A;
+  --perf-yellow-dark: #D9A400;
+  --perf-green-light: #A8D5A2;
+  --perf-green-dark: #1B5E20;
   --good: #2E7D32;
   --warn: #C9971C;
   --bad: #C62828;

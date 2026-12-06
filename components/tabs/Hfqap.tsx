@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ChartCard, DataTable, Kpi, SectionTitle, Select, Stars } from '../ui';
 import type { TabProps } from './shared';
 import { HFQAP_M5_PARTS, HFQAP_MODULES, HFQAP_STANDARDS, STAR_BANDS } from '@/lib/catalogue';
-import { axisTooltip, barSeries, categoryAxis, FONT, grid, hBarSeries, legend, lineSeries, pctAxis, scoreCell, scoreColour, scoreLegend, scoreLegendSeries, scoreVisualMap, tooltip, valueAxis, type Opt } from '@/lib/chart';
+import { axisTooltip, barSeries, categoryAxis, FONT, grid, hBarSeries, legend, lineSeries, pctAxis, scoreColour, scoreGridSeries, scoreLegend, scoreLegendSeries, tooltip, valueAxis, type Opt } from '@/lib/chart';
 import { fmtDate, fmtPct, latestBy, mean, quarterKey } from '@/lib/format';
 import { ALL, assessmentKind, filterDataset } from '@/lib/filters';
 import SelfExternalCard from '../SelfExternal';
@@ -65,14 +65,14 @@ export default function Hfqap({ data, all, filters, forms, focus, setFilters }: 
 
   const heat = useMemo(() => {
     const sorted = latest.slice().sort((a, b) => (b.s.pct ?? 0) - (a.s.pct ?? 0));
-    const cells = sorted.flatMap((l, fi) => l.s.modules.map((m, mi) => scoreCell(mi, fi, Math.round(m.pct))));
+    const cells = sorted.flatMap((l, fi) => l.s.modules.map((m, mi) => ({ x: mi, y: fi, v: Math.round(m.pct) })));
     const option: Opt = {
       tooltip: tooltip({ formatter: (p: { value: number[] }) => { const l = sorted[p.value[1]]; const m = l.s.modules[p.value[0]]; return `<b>${l.rec.facility}</b><br/>${m.name}<br/>${m.score} of ${m.expected} criteria (${m.pct.toFixed(0)}%)`; } }),
       grid: grid({ top: 8, bottom: 56 }),
       xAxis: categoryAxis(HFQAP_MODULES.map((m) => m.short), { position: 'top', axisLabel: { color: palette.inkMuted, fontFamily: FONT, fontSize: 10, interval: 0, rotate: 30 } }),
       yAxis: categoryAxis(sorted.map((l) => l.rec.facility || ''), { inverse: true, axisLabel: { color: palette.inkSoft, fontFamily: FONT, fontSize: 11, width: 170, overflow: 'truncate' } }),
-      visualMap: scoreVisualMap(),
-      series: [{ type: 'heatmap', data: cells, label: { show: true, fontFamily: FONT, fontSize: 10, fontWeight: 700, formatter: (p: { value: number[] }) => `${p.value[2]}%` }, itemStyle: { borderColor: palette.card, borderWidth: 3, borderRadius: 0 }, emphasis: { itemStyle: { borderColor: palette.ag900, borderWidth: 2 } } }]
+      legend: scoreLegend(),
+      series: [scoreGridSeries(cells, { fontSize: 10 }), ...scoreLegendSeries()]
     };
     return { option, sorted, table: { columns: ['Facility', ...HFQAP_MODULES.map((m) => `${m.short} (%)`)], rows: sorted.map((l) => [l.rec.facility, ...l.s.modules.map((m) => Math.round(m.pct))]) } };
   }, [latest]);
@@ -179,9 +179,9 @@ export default function Hfqap({ data, all, filters, forms, focus, setFilters }: 
       )}
       <div className="grid">
         <ChartCard title="Star rating distribution" subtitle="Facilities by star band." option={stars.option} table={stars.table} height={Math.max(300, ranking.height)} empty={empty} emptyText={emptyText} />
-        <ChartCard span={2} title="Overall score and star rating by facility" subtitle="Coloured by score band, with the star rating beside each bar. Select a facility to focus every chart." option={ranking.option} table={ranking.table} height={Math.max(300, ranking.height)} empty={empty} emptyText={emptyText}
+        <ChartCard span={2} title="Overall score and star rating by facility" subtitle="Coloured by score band, shaded deeper the higher the score, with the star rating beside each bar. Select a facility to focus every chart." option={ranking.option} table={ranking.table} height={Math.max(300, ranking.height)} empty={empty} emptyText={emptyText}
           onClick={(p) => { const l = ranking.sorted[p.dataIndex as number]; if (l?.rec.facility) setFacility(facility === l.rec.facility ? 'All' : l.rec.facility); }} />
-        <ChartCard span={2} title="Module scores by facility" subtitle="Percentage of the expected criteria for the facility level, coloured by score band." option={heat.option} table={heat.table} height={Math.max(300, 120 + heat.sorted.length * 34)} empty={empty} emptyText={emptyText}
+        <ChartCard span={2} title="Module scores by facility" subtitle="Each bar runs to the percentage of the expected criteria for the facility level, shaded deeper the higher the score." option={heat.option} table={heat.table} height={Math.max(300, 120 + heat.sorted.length * 34)} empty={empty} emptyText={emptyText}
           onClick={(p) => { const l = heat.sorted[(p.value as number[])[1]]; if (l?.rec.facility) setFacility(l.rec.facility); }} />
         <ChartCard title="Module profile" subtitle={sel ? `${sel.rec.facility} against the regional average.` : 'Regional average. Select a facility to compare.'} option={radar.option} table={radar.table} height={Math.max(360, 120 + heat.sorted.length * 34)} empty={empty} emptyText={emptyText} />
         <ChartCard span={2} title="Standards most often not met" subtitle="Select a standard to see which facilities need support." option={unmet.option} table={unmet.table} height={unmet.height} empty={empty || !unmet.top.length} emptyText={empty ? emptyText : 'No unmet standards have been recorded.'}
