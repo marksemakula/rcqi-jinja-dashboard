@@ -4,18 +4,36 @@ import { useEffect, useMemo, useState } from 'react';
 import { ChartCard, DataTable, Drawer, Kpi, RagPill, SectionTitle, Segmented, Select, StatusTag } from '../ui';
 import type { TabProps } from './shared';
 import { BASIC_IPC_DOMAINS, MOH_IPC_AREAS, PPE_ITEMS } from '@/lib/catalogue';
-import { categoryAxis, FONT, grid, hBarSeries, legend, lineSeries, pctAxis, tooltip, valueAxis, axisTooltip, type Opt } from '@/lib/chart';
+import { categoryAxis, FONT, FULL_MARKS, grid, hBarSeries, keyLegend, keySeries, legend, lineSeries, pctAxis, scoreColour, scoreLegend, scoreLegendSeries, tooltip, valueAxis, axisTooltip, type Opt } from '@/lib/chart';
 import { fmtDate, fmtPct, mean, quarterKey } from '@/lib/format';
 import { ALL, assessmentKind, filterDataset } from '@/lib/filters';
 import SelfExternalCard from '../SelfExternal';
+import AssessmentList from '../AssessmentList';
 import { compareByFacility, compareHandHygiene } from '@/lib/compare';
 import { pair, palette, rag as ragColour } from '@/lib/palette';
 import { scoreBasicIpc, scoreMohIpc, type Rag } from '@/lib/scoring';
 import { hasNoWit, latestByUnit, unitLabel, unitOf, WIT_EXPECTED, witCount } from '@/lib/units';
 
 const RAG_VALUE: Record<Rag, number> = { Red: 1, Amber: 2, Green: 3 };
+const BASIC_TOOLS = ['ipcBasic' as const];
+const MOH_TOOLS = ['ipcMoh' as const];
+/** A line list row as the chart label of its facility and unit. */
+const rowLabel = (r: { facility: string; unit: string }) => unitLabel({ id: '', items: {}, facility: r.facility, unit: r.unit === 'Not recorded' ? '' : r.unit });
 
 type WitRow = { rec: { facility?: string | null; unit?: string | null; date?: string | null; witMeetings?: string | null }; label: string };
+
+/** WIT meetings coloured like scores: green weekly (4 of 4), yellow 2 or 3, red 1 or none; grey where the unit has no WIT. */
+const WIT_KEY = [
+  { name: 'Weekly (4 of 4)', color: palette.perfGreen },
+  { name: '2 or 3 meetings', color: palette.perfYellow },
+  { name: '1 or none', color: palette.perfRed },
+  { name: 'No WIT', color: palette.border }
+];
+function witColour(answer?: string | null) {
+  if (hasNoWit(answer)) return WIT_KEY[3].color;
+  const n = witCount(answer) ?? 0;
+  return n >= WIT_EXPECTED ? WIT_KEY[0].color : n >= 2 ? WIT_KEY[1].color : WIT_KEY[2].color;
+}
 
 /** Unit Work Improvement Team meetings in the four weeks before each unit's latest assessment (WITs sit weekly). */
 function witMeetingsCard(rows: WitRow[]) {
@@ -26,27 +44,50 @@ function witMeetingsCard(rows: WitRow[]) {
   const noWit = answered.length - withWit.length;
   const option: Opt = {
     tooltip: tooltip({ formatter: (p: { dataIndex: number }) => { const w = sorted[p.dataIndex]; return `<b>${w.label}</b><br/>WIT meetings in the 4 weeks before ${fmtDate(w.rec.date)}: ${w.rec.witMeetings}`; } }),
-    grid: grid({ right: 72 }),
+    grid: grid({ right: 72, bottom: 36 }),
+    legend: keyLegend(WIT_KEY.map((k) => k.name)),
     xAxis: valueAxis({ min: 0, max: WIT_EXPECTED, interval: 1 }),
     yAxis: categoryAxis(sorted.map((w) => w.label), { axisLabel: { color: palette.inkSoft, fontFamily: FONT, fontSize: 11, width: 230, overflow: 'truncate' } }),
-    series: [hBarSeries({
-      data: sorted.map((w) => { const n = witCount(w.rec.witMeetings) ?? 0; return { value: n, itemStyle: { color: n >= WIT_EXPECTED ? palette.ag600 : palette.khaki } }; }),
-      label: { show: true, position: 'right', color: palette.inkSoft, fontFamily: FONT, fontSize: 11, formatter: (p: { dataIndex: number; value: number }) => (hasNoWit(sorted[p.dataIndex].rec.witMeetings) ? 'No WIT' : `${p.value} of ${WIT_EXPECTED}`) }
-    })]
+    series: [
+      hBarSeries({
+        data: sorted.map((w) => { const n = witCount(w.rec.witMeetings) ?? 0; return { value: n, itemStyle: { color: witColour(w.rec.witMeetings) } }; }),
+        label: { show: true, position: 'right', color: palette.inkSoft, fontFamily: FONT, fontSize: 11, formatter: (p: { dataIndex: number; value: number }) => (hasNoWit(sorted[p.dataIndex].rec.witMeetings) ? 'No WIT' : `${p.value} of ${WIT_EXPECTED}`) }
+      }),
+      ...keySeries(WIT_KEY)
+    ]
   };
   const summary = withWit.length
     ? `${onTrack} of ${withWit.length} unit${withWit.length === 1 ? '' : 's'} met weekly (${WIT_EXPECTED} or more meetings in 4 weeks)${noWit ? `; ${noWit} had no WIT` : ''}.`
     : noWit ? `${noWit} unit${noWit === 1 ? '' : 's'} had no WIT.` : '';
   return {
-    option, summary, empty: !answered.length, height: Math.max(200, 60 + sorted.length * 32),
+    option, summary, empty: !answered.length, height: Math.max(230, 90 + sorted.length * 32),
     table: { columns: ['Facility', 'Unit assessed', 'Date', 'WIT meetings in the last 4 weeks', 'Met weekly'], rows: sorted.map((w) => [w.rec.facility, unitOf(w.rec), fmtDate(w.rec.date), w.rec.witMeetings, hasNoWit(w.rec.witMeetings) ? 'No WIT' : (witCount(w.rec.witMeetings) ?? 0) >= WIT_EXPECTED ? 'Yes' : 'No']) }
   };
 }
-const WIT_SUBTITLE = 'Unit Work Improvement Teams sit weekly: meetings in the 4 weeks before each unit\'s latest assessment. Darker bars met weekly.';
+const WIT_SUBTITLE = 'Unit Work Improvement Teams sit weekly: meetings in the 4 weeks before each unit\'s latest assessment. Green met weekly, yellow 2 or 3 times, red once or not at all.';
 const WIT_EMPTY = 'No unit assessment has recorded its WIT meetings yet (asked on both IPC forms from 1 December 2026).';
 const RAG_LETTER = ['', 'R', 'A', 'G'];
 
-export default function Ipc({ data, all, filters, forms, focus }: TabProps) {
+/**
+ * A standard's average across assessments, rated with the tool's own Green and Amber thresholds for that standard
+ * (as in the RAG matrix), and Full marks at 100%.
+ */
+type BasicDomain = (typeof BASIC_IPC_DOMAINS)[number];
+function domainRating(d: BasicDomain, v: number | null): string {
+  if (v === null) return 'Not rated';
+  if (Math.round(v) >= FULL_MARKS) return 'Full marks';
+  const scaled = (v / 100) * d.items;
+  return scaled >= d.green - 1e-9 ? 'Green' : scaled >= d.amber - 1e-9 ? 'Amber' : 'Red';
+}
+const DOMAIN_KEY = [
+  { name: 'Red', color: ragColour.Red },
+  { name: 'Amber', color: ragColour.Amber },
+  { name: 'Green', color: ragColour.Green },
+  { name: 'Full marks', color: palette.perfBlue }
+];
+const domainColour = (d: BasicDomain, v: number | null) => DOMAIN_KEY.find((k) => k.name === domainRating(d, v))?.color ?? palette.ag100;
+
+export default function Ipc({ data, all, filters, forms, focus, setFilters }: TabProps) {
   // Both kinds of assessment, whatever the Type of assessment filter, for the self against external comparison.
   const both = useMemo(() => filterDataset(all, { ...filters, assessment: ALL }), [all, filters]);
   // A facility assessed unit by unit: each side is the average of its units' latest scores, as on the 5S page.
@@ -83,7 +124,7 @@ export default function Ipc({ data, all, filters, forms, focus }: TabProps) {
       xAxis: categoryAxis(BASIC_IPC_DOMAINS.map((d) => d.name), { position: 'top', axisLabel: { color: palette.inkMuted, fontFamily: FONT, fontSize: 10, interval: 0, rotate: 35 } }),
       yAxis: categoryAxis(facilities, { inverse: true, axisLabel: { color: palette.inkSoft, fontFamily: FONT, fontSize: 11, width: 230, overflow: 'truncate' } }),
       visualMap: {
-        type: 'piecewise', orient: 'horizontal', left: 'center', bottom: 0, itemWidth: 14, itemHeight: 10,
+        type: 'piecewise', itemSymbol: 'rect', orient: 'horizontal', left: 'center', bottom: 0, itemWidth: 14, itemHeight: 10,
         textStyle: { fontFamily: FONT, color: palette.inkSoft, fontSize: 11 },
         pieces: [{ value: 3, label: 'G  Green', color: ragColour.Green }, { value: 2, label: 'A  Amber', color: ragColour.Amber }, { value: 1, label: 'R  Red', color: ragColour.Red }, { value: 0, label: 'Not rated', color: palette.ag50 }]
       },
@@ -102,12 +143,16 @@ export default function Ipc({ data, all, filters, forms, focus }: TabProps) {
       .sort((a, b) => (a.v ?? 0) - (b.v ?? 0));
     const option: Opt = {
       tooltip: tooltip({ formatter: (p: { dataIndex: number }) => `<b>${vals[p.dataIndex].d.name}</b><br/>Average ${fmtPct(vals[p.dataIndex].v)} across ${basicScores.length} latest assessments` }),
-      grid: grid({ right: 48 }),
+      grid: grid({ right: 48, bottom: 36 }),
+      legend: keyLegend(DOMAIN_KEY.map((k) => k.name)),
       xAxis: pctAxis(),
-      yAxis: categoryAxis(vals.map((x) => x.d.name)),
-      series: [hBarSeries({ data: vals.map((x) => ({ value: x.v === null ? 0 : Math.round(x.v), itemStyle: { color: x.d.core ? palette.ag600 : palette.ag300 } })), label: { show: true, position: 'right', formatter: '{c}%', color: palette.inkSoft, fontFamily: FONT, fontSize: 11 } })]
+      yAxis: categoryAxis(vals.map((x) => x.d.name + (x.d.core ? '' : ' (not core)'))),
+      series: [
+        hBarSeries({ data: vals.map((x) => ({ value: x.v === null ? 0 : Math.round(x.v), itemStyle: { color: domainColour(x.d, x.v) } })), label: { show: true, position: 'right', formatter: '{c}%', color: palette.inkSoft, fontFamily: FONT, fontSize: 11 } }),
+        ...keySeries(DOMAIN_KEY)
+      ]
     };
-    return { option, table: { columns: ['Standard', 'Average score (%)', 'Core standard'], rows: vals.map((x) => [x.d.name, x.v === null ? null : Math.round(x.v), x.d.core ? 'Yes' : 'No']) } };
+    return { option, table: { columns: ['Standard', 'Average score (%)', 'Rating at the average', 'Core standard'], rows: vals.map((x) => [x.d.name, x.v === null ? null : Math.round(x.v), domainRating(x.d, x.v), x.d.core ? 'Yes' : 'No']) } };
   }, [basicScores]);
 
   const basicTrend = useMemo(() => {
@@ -178,12 +223,16 @@ export default function Ipc({ data, all, filters, forms, focus }: TabProps) {
     const sorted = mohScores.slice().sort((a, b) => (a.s.pct ?? 0) - (b.s.pct ?? 0));
     const option: Opt = {
       tooltip: tooltip({ formatter: (p: { dataIndex: number }) => { const m = sorted[p.dataIndex]; return `<b>${m.label}</b><br/>Overall ${fmtPct(m.s.pct)}<br/>Assessed ${fmtDate(m.rec.date)}`; } }),
-      grid: grid({ right: 48 }),
+      grid: grid({ right: 48, bottom: 36 }),
+      legend: scoreLegend(),
       xAxis: pctAxis(),
       yAxis: categoryAxis(sorted.map((m) => m.label), { axisLabel: { color: palette.inkSoft, fontFamily: FONT, fontSize: 11, width: 220, overflow: 'truncate' } }),
-      series: [hBarSeries({ data: sorted.map((m) => ({ value: Math.round(m.s.pct ?? 0), itemStyle: { color: mohFacility === 'All' || mohFacility === m.label ? palette.ag600 : palette.ag150 } })), label: { show: true, position: 'right', formatter: '{c}%', color: palette.inkSoft, fontFamily: FONT, fontSize: 11 } })]
+      series: [
+        hBarSeries({ data: sorted.map((m) => ({ value: Math.round(m.s.pct ?? 0), itemStyle: { color: mohFacility === 'All' || mohFacility === m.label ? scoreColour(Math.round(m.s.pct ?? 0)) : palette.ag150 } })), label: { show: true, position: 'right', formatter: '{c}%', color: palette.inkSoft, fontFamily: FONT, fontSize: 11 } }),
+        ...scoreLegendSeries()
+      ]
     };
-    return { option, sorted, height: Math.max(200, 50 + sorted.length * 30), table: { columns: ['Facility', 'Unit assessed', 'Date', 'Type of assessment', 'Overall (%)', ...MOH_IPC_AREAS.map((a) => a.name)], rows: mohScores.map((m) => [m.rec.facility, unitOf(m.rec), fmtDate(m.rec.date), assessmentKind(m.rec.assessType) || 'Not recorded', Math.round(m.s.pct ?? 0), ...m.s.areas.map((a) => (a.pct === null ? null : Math.round(a.pct)))]) } };
+    return { option, sorted, height: Math.max(230, 80 + sorted.length * 30), table: { columns: ['Facility', 'Unit assessed', 'Date', 'Type of assessment', 'Overall (%)', ...MOH_IPC_AREAS.map((a) => a.name)], rows: mohScores.map((m) => [m.rec.facility, unitOf(m.rec), fmtDate(m.rec.date), assessmentKind(m.rec.assessType) || 'Not recorded', Math.round(m.s.pct ?? 0), ...m.s.areas.map((a) => (a.pct === null ? null : Math.round(a.pct)))]) } };
   }, [mohScores, mohFacility]);
 
   const ppe = useMemo(() => {
@@ -191,14 +240,14 @@ export default function Ipc({ data, all, filters, forms, focus }: TabProps) {
     const cells = mohScores.flatMap((m, fi) => keys.map((k, ki) => {
       const v = m.rec.items[`B8${k}`];
       const val = v === 'Yes' ? 2 : v === 'No' ? 1 : v === 'N/A' ? 3 : 0;
-      return { value: [ki, fi, val], label: { color: val === 2 ? palette.onDark : palette.ink } };
+      return { value: [ki, fi, val], label: { color: val === 1 || val === 2 ? palette.onDark : palette.ink } };
     }));
     const option: Opt = {
       tooltip: tooltip({ formatter: (p: { value: number[] }) => `<b>${mohScores[p.value[1]].label}</b><br/>${PPE_ITEMS[keys[p.value[0]]]}: ${['not recorded', 'not available', 'available', 'not applicable'][p.value[2]]}` }),
       grid: grid({ top: 8, bottom: 40 }),
       xAxis: categoryAxis(keys.map((k) => PPE_ITEMS[k]), { position: 'top', axisLabel: { color: palette.inkMuted, fontFamily: FONT, fontSize: 10, interval: 0, rotate: 35 } }),
       yAxis: categoryAxis(mohOptions, { inverse: true, axisLabel: { color: palette.inkSoft, fontFamily: FONT, fontSize: 11, width: 210, overflow: 'truncate' } }),
-      visualMap: { type: 'piecewise', orient: 'horizontal', left: 'center', bottom: 0, itemWidth: 14, itemHeight: 10, textStyle: { fontFamily: FONT, color: palette.inkSoft, fontSize: 11 }, pieces: [{ value: 2, label: 'Available', color: palette.ag600 }, { value: 1, label: 'Not available', color: palette.sand }, { value: 3, label: 'Not applicable', color: palette.border }, { value: 0, label: 'Not recorded', color: palette.ag50 }] },
+      visualMap: { type: 'piecewise', itemSymbol: 'rect', orient: 'horizontal', left: 'center', bottom: 0, itemWidth: 14, itemHeight: 10, textStyle: { fontFamily: FONT, color: palette.inkSoft, fontSize: 11 }, pieces: [{ value: 2, label: 'Available', color: palette.perfGreen }, { value: 1, label: 'Not available', color: palette.perfRed }, { value: 3, label: 'Not applicable', color: palette.border }, { value: 0, label: 'Not recorded', color: palette.ag50 }] },
       series: [{ type: 'heatmap', data: cells, label: { show: true, fontFamily: FONT, fontSize: 10, formatter: (p: { value: number[] }) => ['', 'No', 'Yes', 'N/A'][p.value[2]] }, itemStyle: { borderColor: palette.card, borderWidth: 3, borderRadius: 0 } }]
     };
     return { option, table: { columns: ['Facility', 'Unit assessed', ...keys.map((k) => PPE_ITEMS[k])], rows: mohScores.map((m) => [m.rec.facility, unitOf(m.rec), ...keys.map((k) => m.rec.items[`B8${k}`] || '')]) } };
@@ -257,10 +306,14 @@ export default function Ipc({ data, all, filters, forms, focus }: TabProps) {
             <ChartCard span={3} title="RAG status by standard" subtitle="Each cell shows the rating for one standard, by facility and unit assessed. Select a row to open its profile." option={matrix.option} table={matrix.table}
               height={Math.max(260, 150 + matrix.facilities.length * 34)} empty={basicEmpty} emptyText={`No Basic IPC assessments in this period${forms.ipcBasic?.shortUrl ? `. Submit at ${forms.ipcBasic.shortUrl}` : ''}.`}
               onClick={(p) => { const f = matrix.facilities[(p.value as number[])[1]]; if (f) setDrawer(f); }} />
-            <ChartCard span={2} title="Average score by standard" subtitle="Lowest standards first. Lighter bar: linen, which is not a core standard." option={domainAvg.option} table={domainAvg.table} height={380} empty={basicEmpty} />
+            <ChartCard span={2} title="Average score by standard" subtitle="Lowest standards first, each rated at its average with the tool's own Red, Amber and Green thresholds; blue is full marks. Linen is not a core standard." option={domainAvg.option} table={domainAvg.table} height={380} empty={basicEmpty} />
             <ChartCard title="Average core score by quarter" subtitle="All facilities, Uganda financial year quarters." option={basicTrend.option} table={basicTrend.table} height={380} empty={basicEmpty} />
             <ChartCard span={3} title="Unit WIT meetings" subtitle={`${WIT_SUBTITLE} ${basicWit.summary}`.trim()} option={basicWit.option} table={basicWit.table} height={basicWit.height} empty={basicWit.empty} emptyText={WIT_EMPTY} />
             <SelfExternalCard rows={basicVersus} score="Core score" countLabel="assessment" perFacilityNote="Core standards score (Yes answers among those that apply): the latest self-assessment and the latest external assessment of each facility, averaged over its units where units were assessed" />
+            <AssessmentList key="basic" all={all} filters={filters} setFilters={setFilters} tools={BASIC_TOOLS}
+              emptyText={`No Basic IPC assessments in this period${forms.ipcBasic?.shortUrl ? `. Submit at ${forms.ipcBasic.shortUrl}` : ''}.`}
+              subtitle="Every Basic IPC assessment for the selected period, district, facility and unit, newest first, with its overall rating. Select a row to open its profile."
+              onRow={(r) => setDrawer(rowLabel(r))} />
           </div>
         </>
       ) : (
@@ -274,13 +327,17 @@ export default function Ipc({ data, all, filters, forms, focus }: TabProps) {
           <div className="grid">
             <ChartCard title="Thematic area profile" subtitle={selectedMoh ? `${selectedMoh.label} against the regional average.` : 'Regional average. Choose a facility or unit above, or select a bar, to compare.'} option={radar.option} table={radar.table} height={380} empty={mohEmpty}
               emptyText={`No IPC Facility Assessment Tool submissions in this period${forms.ipcMoh?.shortUrl ? `. Submit at ${forms.ipcMoh.shortUrl}` : ''}.`} />
-            <ChartCard span={2} title="Overall score by facility" subtitle="Latest assessment of each facility and unit assessed. Select a bar to compare it on the profile." option={mohRank.option} table={mohRank.table} height={Math.max(380, mohRank.height)} empty={mohEmpty}
+            <ChartCard span={2} title="Overall score by facility" subtitle="Latest assessment of each facility and unit assessed, coloured by score band. Select a bar to compare it on the profile." option={mohRank.option} table={mohRank.table} height={Math.max(380, mohRank.height)} empty={mohEmpty}
               onClick={(p) => { const m = mohRank.sorted[p.dataIndex as number]; if (m) setMohFacility(mohFacility === m.label ? 'All' : m.label); }} />
             <ChartCard span={2} title="PPE available at the time of assessment" subtitle="Item B8 of the tool, by facility and unit assessed." option={ppe.option} table={ppe.table} height={Math.max(240, 150 + mohScores.length * 32)} empty={mohEmpty} />
             <ChartCard title="Infectious waste disposal" subtitle="Methods in use (a facility may use several)." option={disposal.option} table={disposal.table} height={260} empty={mohEmpty} />
             <ChartCard span={3} title="Hand hygiene stations and colour-coded bins" subtitle="Share of service delivery points covered, by facility and unit assessed." option={coverage.option} table={coverage.table} height={coverage.height} empty={mohEmpty || coverage.empty} emptyText="Service point counts have not been recorded yet." />
             <ChartCard span={3} title="Unit WIT meetings" subtitle={`${WIT_SUBTITLE} ${mohWit.summary}`.trim()} option={mohWit.option} table={mohWit.table} height={mohWit.height} empty={mohWit.empty} emptyText={WIT_EMPTY} />
             <SelfExternalCard rows={mohVersus} score="Overall score" countLabel="assessment" perFacilityNote="Overall score on the MoH IPC tool: the latest self-assessment and the latest external assessment of each facility, averaged over its units where units were assessed" />
+            <AssessmentList key="moh" all={all} filters={filters} setFilters={setFilters} tools={MOH_TOOLS}
+              emptyText={`No IPC Facility Assessment Tool submissions in this period${forms.ipcMoh?.shortUrl ? `. Submit at ${forms.ipcMoh.shortUrl}` : ''}.`}
+              subtitle="Every IPC Facility Assessment Tool (MoH 2024) assessment for the selected period, district, facility and unit, newest first. Select a row to compare it on the thematic area profile."
+              onRow={(r) => { setMohFacility(rowLabel(r)); if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
           </div>
         </>
       )}

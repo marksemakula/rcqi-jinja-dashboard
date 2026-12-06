@@ -121,3 +121,71 @@ export const targetLine = (value: number, label = 'Target'): Opt => ({
 /** Colour a bar by whether it is selected in a cross-filter. */
 export const selColour = (selected: string | null, name: string, base: string = palette.ag600) =>
   !selected || selected === name ? base : palette.ag150;
+
+/* Score bands (request of 6 Dec 2026) ------------------------------------------------------------------------------- */
+/** Scores are coloured red below 50%, yellow from 50% to 79%, green from 80% to 99% and blue at 100% (full marks). */
+export const YELLOW_FROM = 50;
+export const GREEN_FROM = 80;
+export const FULL_MARKS = 100;
+
+export interface ScoreBand { key: 'red' | 'yellow' | 'green' | 'blue'; label: string; color: string; text: string; min: number }
+
+/**
+ * The bands, lowest first. Hand hygiene starts green at its own target (50% to 100%); a band left empty by the target
+ * is dropped, so the key never shows a range that cannot occur.
+ */
+export function scoreBands(greenFrom: number = GREEN_FROM): ScoreBand[] {
+  const g = Math.max(YELLOW_FROM, Math.min(FULL_MARKS, greenFrom));
+  const bands: ScoreBand[] = [
+    { key: 'red', label: `Below ${YELLOW_FROM}%`, color: palette.perfRed, text: palette.onDark, min: -Infinity },
+    { key: 'yellow', label: `${YELLOW_FROM}% to ${g - 1}%`, color: palette.perfYellow, text: palette.ink, min: YELLOW_FROM },
+    { key: 'green', label: `${g}% to 99%`, color: palette.perfGreen, text: palette.onDark, min: g },
+    { key: 'blue', label: '100%, full marks', color: palette.perfBlue, text: palette.onDark, min: FULL_MARKS }
+  ];
+  return bands.filter((b, i) => i === bands.length - 1 || b.min < bands[i + 1].min);
+}
+
+/** The band of a score as shown (pass the rounded value the chart displays), or null where there is no score. */
+export function scoreBand(v: number | null | undefined, greenFrom: number = GREEN_FROM): ScoreBand | null {
+  if (v === null || v === undefined || !Number.isFinite(v)) return null;
+  const bands = scoreBands(greenFrom);
+  for (let i = bands.length - 1; i >= 0; i--) if (v >= bands[i].min) return bands[i];
+  return bands[0];
+}
+
+export const scoreColour = (v: number | null | undefined, greenFrom: number = GREEN_FROM) => scoreBand(v, greenFrom)?.color ?? palette.ag100;
+
+/** A heatmap cell coloured by score band (through scoreVisualMap) with a label colour that reads on that band. */
+export const scoreCell = (x: number, y: number, v: number | string, greenFrom: number = GREEN_FROM): Opt => {
+  const b = typeof v === 'number' ? scoreBand(v, greenFrom) : null;
+  return { value: [x, y, v], label: { color: b ? b.text : palette.ink } };
+};
+
+/** The key and colours of a score heatmap: one piece per band, fixed (selecting a piece does not hide cells). */
+export const scoreVisualMap = (greenFrom: number = GREEN_FROM, extra: Opt = {}): Opt => {
+  const bands = scoreBands(greenFrom);
+  return {
+    type: 'piecewise', itemSymbol: 'rect', orient: 'horizontal', left: 'center', bottom: 0, itemWidth: 14, itemHeight: 10, itemGap: 14, selectedMode: false,
+    textStyle: { fontFamily: FONT, color: palette.inkSoft, fontSize: 11 },
+    pieces: bands.map((b, i) => ({ ...(i > 0 ? { gte: b.min } : {}), ...(i < bands.length - 1 ? { lt: bands[i + 1].min } : {}), label: b.label, color: b.color })),
+    outOfRange: { color: palette.ag50 },
+    ...extra
+  };
+};
+
+/**
+ * The key of a bar chart coloured by score band: one empty series per band (scatter, so no bar space is taken), shown
+ * in a fixed legend at the foot of the chart. Leave about 32 px at the bottom of the grid for it.
+ */
+export const scoreLegendSeries = (greenFrom: number = GREEN_FROM): Opt[] =>
+  scoreBands(greenFrom).map((b) => ({ type: 'scatter', name: b.label, data: [], silent: true, itemStyle: { color: b.color, opacity: 1 } }));
+
+export const scoreLegend = (greenFrom: number = GREEN_FROM, extra: Opt = {}): Opt =>
+  legend({ data: scoreBands(greenFrom).map((b) => b.label), selectedMode: false, top: 'auto', bottom: 0, left: 'center', right: 'auto', itemGap: 14, ...extra });
+
+/** A key of named colours for a chart whose bars use other categories (WIT meetings, PPE). */
+export const keySeries = (items: { name: string; color: string }[]): Opt[] =>
+  items.map((k) => ({ type: 'scatter', name: k.name, data: [], silent: true, itemStyle: { color: k.color, opacity: 1 } }));
+
+export const keyLegend = (names: string[], extra: Opt = {}): Opt =>
+  legend({ data: names, selectedMode: false, top: 'auto', bottom: 0, left: 'center', right: 'auto', itemGap: 14, ...extra });

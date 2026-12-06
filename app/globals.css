@@ -28,9 +28,13 @@
   --black: #000000;
   --grey-dark: #404040;
   --maroon: #800000;
-  --good: #3B4420;
+  --perf-red: #C62828;
+  --perf-yellow: #F2C12E;
+  --perf-green: #2E7D32;
+  --perf-blue: #1F5FA6;
+  --good: #2E7D32;
   --warn: #C9971C;
-  --bad: #A3402C;
+  --bad: #C62828;
   --radius: 0;
   --shadow: 0 1px 2px rgba(40, 49, 15, 0.06), 0 8px 24px rgba(40, 49, 15, 0.06);
   --font: 'Ubuntu', system-ui, sans-serif;

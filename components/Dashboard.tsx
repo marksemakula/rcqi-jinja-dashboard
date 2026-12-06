@@ -79,9 +79,10 @@ export default function Dashboard({ directory = [], busoga = [] }: { directory?:
       const id = (slash > -1 ? raw.slice(0, slash) : raw) as TabId;
       if (!TABS.some((t) => t.id === id)) return;
       setTab(id);
+      // A plain #tab (the browser's Back button, a typed address) clears any focus left by the previous page.
       if (slash > -1) {
         try { setFocus(decodeURIComponent(raw.slice(slash + 1))); } catch { setFocus(null); }
-      }
+      } else setFocus(null);
     };
     fromHash();
     window.addEventListener('hashchange', fromHash);

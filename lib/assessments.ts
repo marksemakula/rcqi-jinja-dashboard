@@ -96,6 +96,27 @@ export const LINE_LIST_COLUMNS = ['Date', 'Tool', 'District', 'Facility', 'Unit,
 
 export const lineListRow = (a: AssessmentRow) => [a.date, a.toolLabel, a.district, a.facility, a.unit, a.kind, a.score, a.result];
 
+/** What each tool's own page calls the unit column; HFQAP covers the whole facility, so its page leaves the column out. */
+const UNIT_HEADING: Record<AssessmentTool, string | null> = {
+  fives: 'Department or unit',
+  hh: 'Ward or unit',
+  ipcBasic: 'Unit assessed',
+  ipcMoh: 'Unit assessed',
+  hfqap: null
+};
+
+/**
+ * The columns and rows of a line list for a set of tools: every column for several tools (the Overview); on a tool's own
+ * page the Tool column is left out and the unit column takes that page's name for it.
+ */
+export function lineListTable(rows: AssessmentRow[], tools: AssessmentTool[]) {
+  if (tools.length !== 1) return { columns: LINE_LIST_COLUMNS, rows: rows.map(lineListRow) };
+  const heading = UNIT_HEADING[tools[0]];
+  const keep = (cells: (string | number | null)[]) => cells.filter((_, i) => i !== 1 && (heading !== null || i !== 4));
+  const columns = keep(LINE_LIST_COLUMNS).map((c) => (c === 'Unit, ward or department' ? heading as string : c)) as string[];
+  return { columns, rows: rows.map((r) => keep(lineListRow(r))) };
+}
+
 /** Counts for the summary line and the switch: every assessment, internal, external and not recorded. */
 export function kindCounts(rows: AssessmentRow[]) {
   const n = (k: string) => rows.filter((r) => r.kind === k).length;

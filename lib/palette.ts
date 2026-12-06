@@ -42,10 +42,17 @@ export const palette = {
   greyDark: '#404040',
   // The Public Health Department line on the landing page (Mark, 16 Nov 2026)
   maroon: '#800000',
-  // Reserved status colours (always shown with an icon and a label)
-  statusGood: '#3B4420',
+  // Score bands (Mark, 6 Dec 2026): red, yellow and green for scores, blue for full marks. Always shown with a key and
+  // the value itself; white text on red, green and blue, dark ink on yellow.
+  perfRed: '#C62828',
+  perfYellow: '#F2C12E',
+  perfGreen: '#2E7D32',
+  perfBlue: '#1F5FA6',
+  // Reserved status colours (always shown with an icon and a label); good and bad match the score band green and red,
+  // warn stays a deeper yellow so its icon reads on light backgrounds.
+  statusGood: '#2E7D32',
   statusWarn: '#C9971C',
-  statusBad: '#A3402C'
+  statusBad: '#C62828'
 } as const;
 
 /** One-hue ordinal ramp for ordered categories (validated with --ordinal). */
@@ -60,8 +67,9 @@ export const sequential = ['#F4F5EC', '#E3E7D1', '#C3CB9F', '#A9B77A', '#85974F'
 /** Muted context colour for non-selected series in focus-and-context charts. */
 export const context = palette.ag150;
 
+/** Basic IPC ratings, in the score band colours (Amber is shown in yellow). */
 export const rag = {
-  Green: palette.statusGood,
-  Amber: palette.statusWarn,
-  Red: palette.statusBad
+  Green: palette.perfGreen,
+  Amber: palette.perfYellow,
+  Red: palette.perfRed
 } as const;

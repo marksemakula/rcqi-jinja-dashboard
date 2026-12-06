@@ -4,13 +4,14 @@ import { useMemo, useState } from 'react';
 import { ChartCard, Kpi, SectionTitle, Segmented, StatusTag } from '../ui';
 import type { TabProps } from './shared';
 import { HH_MOMENTS } from '@/lib/catalogue';
-import { axisTooltip, barSeries, categoryAxis, dataZoom, FONT, grid, hBarSeries, legend, lineSeries, pctAxis, targetLine, tooltip, valueAxis, type Opt } from '@/lib/chart';
+import { axisTooltip, barSeries, categoryAxis, dataZoom, FONT, grid, hBarSeries, legend, lineSeries, pctAxis, scoreColour, scoreLegend, scoreLegendSeries, targetLine, tooltip, valueAxis, type Opt } from '@/lib/chart';
 import { fmtInt, fmtPct, monthKey, monthRange, shortMonth } from '@/lib/format';
 import { pair, palette } from '@/lib/palette';
 import { cadreGroup, hhMoments, hhTotals } from '@/lib/scoring';
 import type { HhRec } from '@/lib/types';
 import { ALL, filterDataset } from '@/lib/filters';
 import SelfExternalCard from '../SelfExternal';
+import AssessmentList from '../AssessmentList';
 import { compareByFacility, compareHandHygiene } from '@/lib/compare';
 
 type Group = 'cadre' | 'profCat' | 'ward' | 'deptType' | 'period';
@@ -24,7 +25,9 @@ const GROUPS: { id: Group; label: string }[] = [
 
 const groupKey = (r: HhRec, g: Group) => (g === 'cadre' ? cadreGroup(r.profCat) : ((r as unknown as Record<string, unknown>)[g] as string) || 'Not stated');
 
-export default function HandHygiene({ data, all, filters, forms }: TabProps) {
+const TOOLS = ['hh' as const];
+
+export default function HandHygiene({ data, all, filters, forms, setFilters }: TabProps) {
   // Both kinds of assessment, whatever the Type of assessment filter, for the self against external comparison.
   const both = useMemo(() => filterDataset(all, { ...filters, assessment: ALL }), [all, filters]);
   const versus = useMemo(() => compareHandHygiene(both.hh), [both.hh]);
@@ -61,30 +64,38 @@ export default function HandHygiene({ data, all, filters, forms }: TabProps) {
     const stats = groups.map((g) => ({ g, ...hhTotals(rows.filter((r) => groupKey(r, group) === g)) })).sort((a, b) => (a.compliance ?? 0) - (b.compliance ?? 0));
     const option: Opt = {
       tooltip: tooltip({ formatter: (p: { dataIndex: number }) => { const s = stats[p.dataIndex]; return `<b>${s.g}</b><br/>Compliance ${fmtPct(s.compliance)}<br/>${s.actions} of ${s.opp} opportunities`; } }),
-      grid: grid({ right: 48 }),
+      grid: grid({ right: 48, bottom: 36 }),
+      legend: scoreLegend(target),
       xAxis: pctAxis(),
       yAxis: categoryAxis(stats.map((s) => s.g), { axisLabel: { color: palette.inkSoft, fontFamily: FONT, fontSize: 11, width: 170, overflow: 'truncate' } }),
-      series: [hBarSeries({
-        data: stats.map((s) => ({ value: s.compliance === null ? 0 : Math.round(s.compliance * 10) / 10, itemStyle: { color: (s.compliance ?? 0) >= target ? palette.ag700 : palette.ag300 } })),
-        label: { show: true, position: 'right', formatter: '{c}%', color: palette.inkSoft, fontFamily: FONT, fontSize: 11 },
-        markLine: { ...targetLine(target), data: [{ xAxis: target }], label: { formatter: `Target ${target}%`, color: palette.khakiDark, fontFamily: FONT, fontSize: 11, position: 'end' } }
-      })]
+      series: [
+        hBarSeries({
+          data: stats.map((s) => { const v = s.compliance === null ? 0 : Math.round(s.compliance * 10) / 10; return { value: v, itemStyle: { color: s.compliance === null ? palette.ag100 : scoreColour(v, target) } }; }),
+          label: { show: true, position: 'right', formatter: '{c}%', color: palette.inkSoft, fontFamily: FONT, fontSize: 11 },
+          markLine: { ...targetLine(target), data: [{ xAxis: target }], label: { formatter: `Target ${target}%`, color: palette.khakiDark, fontFamily: FONT, fontSize: 11, position: 'end' } }
+        }),
+        ...scoreLegendSeries(target)
+      ]
     };
-    return { option, height: Math.max(200, 50 + stats.length * 30), table: { columns: [GROUPS.find((x) => x.id === group)!.label, 'Opportunities', 'Actions', 'Compliance (%)'], rows: stats.map((s) => [s.g, s.opp, s.actions, s.compliance === null ? null : Math.round(s.compliance * 10) / 10]) } };
+    return { option, height: Math.max(230, 80 + stats.length * 30), table: { columns: [GROUPS.find((x) => x.id === group)!.label, 'Opportunities', 'Actions', 'Compliance (%)'], rows: stats.map((s) => [s.g, s.opp, s.actions, s.compliance === null ? null : Math.round(s.compliance * 10) / 10]) } };
   }, [rows, group, target]);
 
   const moments = useMemo(() => {
     const m = hhMoments(rows);
     const option: Opt = {
       tooltip: tooltip({ formatter: (p: { dataIndex: number }) => { const x = m[p.dataIndex]; return `<b>Moment ${x.moment}: ${HH_MOMENTS[x.moment - 1].name}</b><br/>${x.actions} actions for ${x.indications} indications<br/>Ratio ${fmtPct(x.ratio)}`; } }),
-      grid: grid(),
+      grid: grid({ bottom: 56 }),
+      legend: scoreLegend(target, { width: '90%' }),
       xAxis: categoryAxis(HH_MOMENTS.map((x) => `M${x.id}`)),
       yAxis: pctAxis(),
-      series: [barSeries({
-        data: m.map((x) => ({ value: x.ratio === null ? 0 : Math.round(x.ratio * 10) / 10, itemStyle: { color: (x.ratio ?? 0) >= target ? palette.ag700 : palette.ag300, borderRadius: 0 } })),
-        label: { show: true, position: 'top', formatter: '{c}%', color: palette.inkSoft, fontFamily: FONT, fontSize: 11 },
-        markLine: targetLine(target)
-      })]
+      series: [
+        barSeries({
+          data: m.map((x) => { const v = x.ratio === null ? 0 : Math.round(x.ratio * 10) / 10; return { value: v, itemStyle: { color: x.ratio === null ? palette.ag100 : scoreColour(v, target), borderRadius: 0 } }; }),
+          label: { show: true, position: 'top', formatter: '{c}%', color: palette.inkSoft, fontFamily: FONT, fontSize: 11 },
+          markLine: targetLine(target)
+        }),
+        ...scoreLegendSeries(target)
+      ]
     };
     return { option, empty: !m.some((x) => x.indications > 0), table: { columns: ['Moment', 'Indications', 'Actions', 'Ratio (%)'], rows: m.map((x) => [`${x.moment}. ${HH_MOMENTS[x.moment - 1].name}`, x.indications, x.actions, x.ratio === null ? null : Math.round(x.ratio * 10) / 10]) } };
   }, [rows, target]);
@@ -125,10 +136,12 @@ export default function HandHygiene({ data, all, filters, forms }: TabProps) {
       </div>
       <div className="grid">
         <ChartCard span={2} title="Compliance trend" subtitle="Monthly compliance against the target line." option={trend.option} table={trend.table} empty={empty} emptyText={emptyText} height={320} />
-        <ChartCard title="Compliance by moment" subtitle="Actions per indication for each of the five moments." option={moments.option} table={moments.table} empty={empty || moments.empty} emptyText={empty ? emptyText : 'Moment breakdowns have not been recorded yet.'} height={320} />
-        <ChartCard span={2} title={`Compliance by ${GROUPS.find((g) => g.id === group)!.label.toLowerCase()}`} subtitle="Darker bars meet the target. Change the grouping above the charts." option={byGroup.option} table={byGroup.table} empty={empty} emptyText={emptyText} height={byGroup.height} />
+        <ChartCard title="Compliance by moment" subtitle="Actions per indication for each of the five moments, coloured against the target." option={moments.option} table={moments.table} empty={empty || moments.empty} emptyText={empty ? emptyText : 'Moment breakdowns have not been recorded yet.'} height={320} />
+        <ChartCard span={2} title={`Compliance by ${GROUPS.find((g) => g.id === group)!.label.toLowerCase()}`} subtitle="Green bars meet the target, yellow bars fall short, red bars are below 50% and blue bars reach 100%. Change the grouping above the charts." option={byGroup.option} table={byGroup.table} empty={empty} emptyText={emptyText} height={byGroup.height} />
         <ChartCard title="Hand rub and hand wash" subtitle="Actions performed each month by method." option={mix.option} table={mix.table} empty={empty} emptyText={emptyText} height={280} />
         <SelfExternalCard rows={versus} score="Compliance" countLabel="session" perFacilityNote="Hand hygiene compliance pooled over every observation session of each kind in the selected period (one session is too small to stand for a facility)" />
+        <AssessmentList all={all} filters={filters} setFilters={setFilters} tools={TOOLS} emptyText={emptyText}
+          subtitle="Every hand hygiene observation session for the selected period, district, facility and ward, newest first, with its compliance." />
       </div>
       {!empty && tone && <p className="footnote"><StatusTag tone={tone} label={`Overall ${fmtPct(t.compliance)} against a ${target}% target`} /></p>}
     </div>

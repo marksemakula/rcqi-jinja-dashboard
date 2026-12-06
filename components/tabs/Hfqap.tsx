@@ -4,18 +4,20 @@ import { useEffect, useMemo, useState } from 'react';
 import { ChartCard, DataTable, Kpi, SectionTitle, Select, Stars } from '../ui';
 import type { TabProps } from './shared';
 import { HFQAP_M5_PARTS, HFQAP_MODULES, HFQAP_STANDARDS, STAR_BANDS } from '@/lib/catalogue';
-import { axisTooltip, barSeries, categoryAxis, FONT, grid, hBarSeries, heatCell, heatVisualMap, legend, lineSeries, pctAxis, tooltip, valueAxis, type Opt } from '@/lib/chart';
+import { axisTooltip, barSeries, categoryAxis, FONT, grid, hBarSeries, legend, lineSeries, pctAxis, scoreCell, scoreColour, scoreLegend, scoreLegendSeries, scoreVisualMap, tooltip, valueAxis, type Opt } from '@/lib/chart';
 import { fmtDate, fmtPct, latestBy, mean, quarterKey } from '@/lib/format';
 import { ALL, assessmentKind, filterDataset } from '@/lib/filters';
 import SelfExternalCard from '../SelfExternal';
+import AssessmentList from '../AssessmentList';
 import { compareByFacility, compareHandHygiene } from '@/lib/compare';
 import { context, ordinal5, pair, palette } from '@/lib/palette';
 import { levelKey, scoreHfqap } from '@/lib/scoring';
 import type { HfqapRec } from '@/lib/types';
 
 const STAR_COLOURS = [palette.ag150, ...ordinal5];
+const TOOLS = ['hfqap' as const];
 
-export default function Hfqap({ data, all, filters, forms, focus }: TabProps) {
+export default function Hfqap({ data, all, filters, forms, focus, setFilters }: TabProps) {
   // Both kinds of assessment, whatever the Type of assessment filter, for the self against external comparison.
   const both = useMemo(() => filterDataset(all, { ...filters, assessment: ALL }), [all, filters]);
   const versus = useMemo(() => compareByFacility(both.hfqap, (r) => scoreHfqap(r).pct), [both.hfqap]);
@@ -46,27 +48,31 @@ export default function Hfqap({ data, all, filters, forms, focus }: TabProps) {
     const sorted = latest.slice().sort((a, b) => (a.s.pct ?? 0) - (b.s.pct ?? 0));
     const option: Opt = {
       tooltip: tooltip({ formatter: (p: { dataIndex: number }) => { const l = sorted[p.dataIndex]; return `<b>${l.rec.facility}</b> (${l.rec.level || 'level not stated'})<br/>${l.s.total} of ${l.s.expected} criteria, ${fmtPct(l.s.pct)}<br/>Star ${l.s.star}<br/>Assessed ${fmtDate(l.rec.date)}`; } }),
-      grid: grid({ right: 64 }),
+      grid: grid({ right: 64, bottom: 36 }),
+      legend: scoreLegend(),
       xAxis: pctAxis(),
       yAxis: categoryAxis(sorted.map((l) => l.rec.facility || ''), { axisLabel: { color: palette.inkSoft, fontFamily: FONT, fontSize: 11, width: 180, overflow: 'truncate' } }),
-      series: [hBarSeries({
-        data: sorted.map((l) => ({ value: Math.round(l.s.pct ?? 0), star: l.s.star, itemStyle: { color: facility === 'All' || facility === l.rec.facility ? STAR_COLOURS[l.s.star ?? 0] : context } })),
-        label: { show: true, position: 'right', color: palette.inkSoft, fontFamily: FONT, fontSize: 11, formatter: (p: { value: number; data: { star: number } }) => `${p.value}%  ★${p.data.star}` }
-      })]
+      series: [
+        hBarSeries({
+          data: sorted.map((l) => ({ value: Math.round(l.s.pct ?? 0), star: l.s.star, itemStyle: { color: facility === 'All' || facility === l.rec.facility ? scoreColour(Math.round(l.s.pct ?? 0)) : context } })),
+          label: { show: true, position: 'right', color: palette.inkSoft, fontFamily: FONT, fontSize: 11, formatter: (p: { value: number; data: { star: number } }) => `${p.value}%  ★${p.data.star}` }
+        }),
+        ...scoreLegendSeries()
+      ]
     };
-    return { option, sorted, height: Math.max(240, 50 + sorted.length * 32), table: { columns: ['Facility', 'Level', 'District', 'Date', 'Type of assessment', 'Criteria met', 'Expected', 'Score (%)', 'Star'], rows: sorted.slice().reverse().map((l) => [l.rec.facility, l.rec.level, l.rec.district, fmtDate(l.rec.date), assessmentKind(l.rec.assessType) || 'Not recorded', l.s.total, l.s.expected, Math.round(l.s.pct ?? 0), l.s.star]) } };
+    return { option, sorted, height: Math.max(270, 80 + sorted.length * 32), table: { columns: ['Facility', 'Level', 'District', 'Date', 'Type of assessment', 'Criteria met', 'Expected', 'Score (%)', 'Star'], rows: sorted.slice().reverse().map((l) => [l.rec.facility, l.rec.level, l.rec.district, fmtDate(l.rec.date), assessmentKind(l.rec.assessType) || 'Not recorded', l.s.total, l.s.expected, Math.round(l.s.pct ?? 0), l.s.star]) } };
   }, [latest, facility]);
 
   const heat = useMemo(() => {
     const sorted = latest.slice().sort((a, b) => (b.s.pct ?? 0) - (a.s.pct ?? 0));
-    const cells = sorted.flatMap((l, fi) => l.s.modules.map((m, mi) => heatCell(mi, fi, Math.round(m.pct), 0, 100)));
+    const cells = sorted.flatMap((l, fi) => l.s.modules.map((m, mi) => scoreCell(mi, fi, Math.round(m.pct))));
     const option: Opt = {
       tooltip: tooltip({ formatter: (p: { value: number[] }) => { const l = sorted[p.value[1]]; const m = l.s.modules[p.value[0]]; return `<b>${l.rec.facility}</b><br/>${m.name}<br/>${m.score} of ${m.expected} criteria (${m.pct.toFixed(0)}%)`; } }),
       grid: grid({ top: 8, bottom: 56 }),
       xAxis: categoryAxis(HFQAP_MODULES.map((m) => m.short), { position: 'top', axisLabel: { color: palette.inkMuted, fontFamily: FONT, fontSize: 10, interval: 0, rotate: 30 } }),
       yAxis: categoryAxis(sorted.map((l) => l.rec.facility || ''), { inverse: true, axisLabel: { color: palette.inkSoft, fontFamily: FONT, fontSize: 11, width: 170, overflow: 'truncate' } }),
-      visualMap: heatVisualMap(0, 100, { text: ['100%', '0%'] }),
-      series: [{ type: 'heatmap', data: cells, label: { show: true, fontFamily: FONT, fontSize: 10, fontWeight: 700 }, itemStyle: { borderColor: palette.card, borderWidth: 3, borderRadius: 0 }, emphasis: { itemStyle: { borderColor: palette.ag900, borderWidth: 2 } } }]
+      visualMap: scoreVisualMap(),
+      series: [{ type: 'heatmap', data: cells, label: { show: true, fontFamily: FONT, fontSize: 10, fontWeight: 700, formatter: (p: { value: number[] }) => `${p.value[2]}%` }, itemStyle: { borderColor: palette.card, borderWidth: 3, borderRadius: 0 }, emphasis: { itemStyle: { borderColor: palette.ag900, borderWidth: 2 } } }]
     };
     return { option, sorted, table: { columns: ['Facility', ...HFQAP_MODULES.map((m) => `${m.short} (%)`)], rows: sorted.map((l) => [l.rec.facility, ...l.s.modules.map((m) => Math.round(m.pct))]) } };
   }, [latest]);
@@ -138,10 +144,14 @@ export default function Hfqap({ data, all, filters, forms, focus }: TabProps) {
     const vals = ds.map((d) => ({ d, v: mean(latest.filter((l) => (l.rec.district || 'Not stated') === d).map((l) => l.s.pct ?? 0)), n: latest.filter((l) => (l.rec.district || 'Not stated') === d).length }));
     const option: Opt = {
       tooltip: tooltip({ formatter: (p: { dataIndex: number }) => `<b>${vals[p.dataIndex].d}</b><br/>Average ${fmtPct(vals[p.dataIndex].v)} across ${vals[p.dataIndex].n} facilit${vals[p.dataIndex].n === 1 ? 'y' : 'ies'}` }),
-      grid: grid(),
+      grid: grid({ bottom: 56 }),
+      legend: scoreLegend(undefined, { width: '90%' }),
       xAxis: categoryAxis(ds, { axisLabel: { color: palette.inkMuted, fontFamily: FONT, fontSize: 11, interval: 0, rotate: ds.length > 6 ? 30 : 0 } }),
       yAxis: pctAxis(),
-      series: [barSeries({ data: vals.map((x) => Math.round(x.v ?? 0)), label: { show: true, position: 'top', formatter: '{c}%', color: palette.inkSoft, fontFamily: FONT, fontSize: 11 } })]
+      series: [
+        barSeries({ data: vals.map((x) => ({ value: Math.round(x.v ?? 0), itemStyle: { color: scoreColour(Math.round(x.v ?? 0)), borderRadius: 0 } })), label: { show: true, position: 'top', formatter: '{c}%', color: palette.inkSoft, fontFamily: FONT, fontSize: 11 } }),
+        ...scoreLegendSeries()
+      ]
     };
     return { option, table: { columns: ['District', 'Facilities', 'Average score (%)'], rows: vals.map((x) => [x.d, x.n, x.v === null ? null : Math.round(x.v)]) } };
   }, [latest]);
@@ -169,9 +179,9 @@ export default function Hfqap({ data, all, filters, forms, focus }: TabProps) {
       )}
       <div className="grid">
         <ChartCard title="Star rating distribution" subtitle="Facilities by star band." option={stars.option} table={stars.table} height={Math.max(300, ranking.height)} empty={empty} emptyText={emptyText} />
-        <ChartCard span={2} title="Overall score and star rating by facility" subtitle="Bar shade follows the star rating. Select a facility to focus every chart." option={ranking.option} table={ranking.table} height={Math.max(300, ranking.height)} empty={empty} emptyText={emptyText}
+        <ChartCard span={2} title="Overall score and star rating by facility" subtitle="Coloured by score band, with the star rating beside each bar. Select a facility to focus every chart." option={ranking.option} table={ranking.table} height={Math.max(300, ranking.height)} empty={empty} emptyText={emptyText}
           onClick={(p) => { const l = ranking.sorted[p.dataIndex as number]; if (l?.rec.facility) setFacility(facility === l.rec.facility ? 'All' : l.rec.facility); }} />
-        <ChartCard span={2} title="Module scores by facility" subtitle="Percentage of the expected criteria for the facility level." option={heat.option} table={heat.table} height={Math.max(300, 120 + heat.sorted.length * 34)} empty={empty} emptyText={emptyText}
+        <ChartCard span={2} title="Module scores by facility" subtitle="Percentage of the expected criteria for the facility level, coloured by score band." option={heat.option} table={heat.table} height={Math.max(300, 120 + heat.sorted.length * 34)} empty={empty} emptyText={emptyText}
           onClick={(p) => { const l = heat.sorted[(p.value as number[])[1]]; if (l?.rec.facility) setFacility(l.rec.facility); }} />
         <ChartCard title="Module profile" subtitle={sel ? `${sel.rec.facility} against the regional average.` : 'Regional average. Select a facility to compare.'} option={radar.option} table={radar.table} height={Math.max(360, 120 + heat.sorted.length * 34)} empty={empty} emptyText={emptyText} />
         <ChartCard span={2} title="Standards most often not met" subtitle="Select a standard to see which facilities need support." option={unmet.option} table={unmet.table} height={unmet.height} empty={empty || !unmet.top.length} emptyText={empty ? emptyText : 'No unmet standards have been recorded.'}
@@ -183,6 +193,9 @@ export default function Hfqap({ data, all, filters, forms, focus }: TabProps) {
         <ChartCard span={2} title={facility === 'All' ? 'Score history' : `Score history: ${facility}`} subtitle={facility === 'All' ? 'Regional average by quarter. Select a facility to see its own assessments. Shaded bands mark Stars 1, 3 and 5.' : 'All assessments on record for this facility. Shaded bands mark Stars 1, 3 and 5.'} option={trend.option} table={trend.table} height={280} empty={!trend.count} emptyText="No assessments on record." />
         <ChartCard title="Average score by district" subtitle="Latest assessment per facility." option={district.option} table={district.table} height={280} empty={empty} emptyText={emptyText} />
         <SelfExternalCard rows={versus} score="Overall score" countLabel="assessment" perFacilityNote="Overall HFQAP score: the latest self-assessment and the latest external assessment of each facility (a national assessment counts as external)" />
+        <AssessmentList all={all} filters={filters} setFilters={setFilters} tools={TOOLS} emptyText={emptyText}
+          subtitle="Every HFQAP assessment for the selected period, district and facility, newest first, with its star rating. Select a row to focus that facility."
+          onRow={(r) => { setFacility(r.facility); if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
       </div>
     </div>
   );
