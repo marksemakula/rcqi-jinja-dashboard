@@ -15,7 +15,7 @@ import type { AciRec, CollabRec, Dataset, FiveSRec, HfqapRec, HhRec, HsrRec, Ipc
 const SELF_A = 'Internal (self-assessment)';
 const EXT = 'External (support supervision)';
 /** Hospitals assess IPC unit by unit in the demonstration; health centres assess the whole facility. */
-const DEMO_IPC_UNITS = ['Whole facility', 'OBGY', 'Paediatrics', 'Surgical unit'];
+const DEMO_IPC_UNITS = ['Whole facility', 'Maternity', 'Paediatrics', 'Surgical unit'];
 const demoUnit = (level: string, n: number) => (/Hospital/.test(level) ? DEMO_IPC_UNITS[n % DEMO_IPC_UNITS.length] : 'Whole facility');
 const DEMO_WIT = ['4 or more (weekly)', '3', '4 or more (weekly)', '2', 'No WIT in this unit', '4 or more (weekly)', '1'];
 const demoWit = (unit: string, n: number) => (unit === 'Whole facility' ? null : DEMO_WIT[n % DEMO_WIT.length]);
@@ -31,7 +31,8 @@ function mulberry32(seed: number) {
   };
 }
 
-const DEPARTMENTS = ['Medical unit', 'Surgical unit', 'OBGY', 'Paediatrics', 'Casualty and OPD', 'Operating theatre',
+// OBGY is four units on the forms (8 Dec 2026): ANC, Gyn Ward, Maternity and Post-natal.
+const DEPARTMENTS = ['Medical unit', 'Surgical unit', 'ANC', 'Gyn Ward', 'Maternity', 'Post-natal', 'Paediatrics', 'Casualty and OPD', 'Operating theatre',
   'Laboratory', 'ICU/HDU', 'NICU', 'Radiology', 'Pharmacy', 'Orthopaedic', 'Eye unit', 'Dental Unit'];
 
 export const DEMO_FACILITIES = [
@@ -112,7 +113,7 @@ export function buildDemo(today = new Date()): Dataset {
 
   /* Hand hygiene sessions: monthly by ward and cadre */
   const hh: HhRec[] = [];
-  const wards = ['Medical unit', 'Surgical unit', 'OBGY', 'Paediatrics', 'Casualty and OPD', 'ICU/HDU', 'NICU', 'Operating theatre'];
+  const wards = ['Medical unit', 'Surgical unit', 'Maternity', 'Paediatrics', 'Casualty and OPD', 'ICU/HDU', 'NICU', 'Operating theatre'];
   const cadres: [string, number][] = [['Nurse', 0.62], ['Midwife', 0.66], ['Medical doctor (internal medicine)', 0.48], ['Surgeon', 0.44], ['Auxiliary', 0.38], ['Technician', 0.5], ['Student nurse or midwife', 0.57]];
   let sid = 0;
   for (let m = 0; m < 12; m++) {
@@ -129,7 +130,7 @@ export function buildDemo(today = new Date()): Dataset {
       const hr = Math.round(actions * (0.45 + rnd() * 0.35));
       const rec: HhRec = {
         id: `hh-demo-${sid}`, ts: date.toISOString(), date: iso(date), facility: HOSPITAL, district: 'Jinja City', items: {},
-        ward, deptType: ward === 'Paediatrics' || ward === 'NICU' ? 'Paediatrics' : ward === 'OBGY' ? 'Obstetrics and gynaecology' : ward === 'ICU/HDU' ? 'Intensive care and resuscitation' : ward === 'Surgical unit' || ward === 'Operating theatre' ? 'Surgical' : ward === 'Casualty and OPD' ? 'Emergency unit' : 'Medical',
+        ward, deptType: ward === 'Paediatrics' || ward === 'NICU' ? 'Paediatrics' : ['ANC', 'Gyn Ward', 'Maternity', 'Post-natal'].includes(ward) ? 'Obstetrics and gynaecology' : ward === 'ICU/HDU' ? 'Intensive care and resuscitation' : ward === 'Surgical unit' || ward === 'Operating theatre' ? 'Surgical' : ward === 'Casualty and OPD' ? 'Emergency unit' : 'Medical',
         period: m < 3 ? 'Baseline (pre-intervention)' : 'Routine monitoring', assessType: sid % 4 === 0 ? EXT : SELF_A, session: sid, duration: 15 + Math.floor(rnd() * 15),
         profCat, hcws: 1 + Math.floor(rnd() * 4), opp, hr, hw: actions - hr, gloves: Math.floor((opp - actions) * rnd() * 0.5)
       };

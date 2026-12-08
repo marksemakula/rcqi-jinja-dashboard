@@ -57,7 +57,8 @@ var LISTS = {
     'Mayuge', 'Namayingo', 'Namutumba', 'Other (outside Busoga)'],
   levels: ['HC II', 'HC III', 'HC IV', 'General Hospital', 'Regional Referral Hospital'],
   ownership: ['Government (Public)', 'Private Not for Profit (PNFP or Faith based)', 'Private for Profit (PFP)'],
-  departments: ['Administration and management', 'Surgical unit', 'Medical unit', 'OBGY', 'Paediatrics',
+  // OBGY is four units (Mark, 8 Dec 2026): ANC, Gyn Ward, Maternity and Post-natal; see RETIRED_CHOICES_.
+  departments: ['Administration and management', 'Surgical unit', 'Medical unit', 'ANC', 'Gyn Ward', 'Maternity', 'Post-natal', 'Paediatrics',
     'Casualty and OPD', 'Operating theatre', 'Laboratory', 'ICU/HDU', 'NICU', 'Radiology',
     'Occupational Therapy/Physiotherapy', 'Orthopaedic', 'Dental Unit', 'Endoscopy/Colonoscopy', 'Eye unit',
     'Mental unit', 'Pharmacy', 'Store', 'Maintenance workshop', 'Laundry', 'Kitchen/Canteen'],
@@ -1754,7 +1755,7 @@ function applyFormNames() {
 }
 
 /** Changes when the form definitions change, so upgradeForms knows which forms are already up to date. */
-var UPGRADE_VERSION = '2026-12-02 N/A on every Yes or No item of the MoH IPC tool';
+var UPGRADE_VERSION = '2026-12-08 OBGY replaced by ANC, Gyn Ward, Maternity and Post-natal';
 var UPGRADE_BUDGET_MS = 4 * 60 * 1000;
 
 /** Forms that upgradeForms() may change in place (the QI Collaborative Register is new, so addMissingForms creates it). */
@@ -1798,6 +1799,30 @@ function widenChoices_(item, it, dryRun) {
   return true;
 }
 
+/**
+ * Answer choices retired from the shared lists, each with the choices that take its place. A live question still
+ * offering a retired choice is given its definition's choices in order (with any choice added by hand on the live form
+ * kept at the end, and its Other box kept). Responses already given keep their answer: the sheet stores the text.
+ */
+var RETIRED_CHOICES_ = { 'OBGY': ['ANC', 'Gyn Ward', 'Maternity', 'Post-natal'] };
+
+function retireChoices_(item, it, dryRun) {
+  if (it.type !== 'mc' || !it.options || it.routes) return false;
+  var mc = item.asMultipleChoiceItem();
+  var have = mc.getChoices().map(function (c) { return c.getValue(); });
+  var retired = have.filter(function (v) { return Object.prototype.hasOwnProperty.call(RETIRED_CHOICES_, v); });
+  if (!retired.length) return false;
+  var want = it.options.slice();
+  have.forEach(function (v) {
+    if (want.indexOf(v) < 0 && !Object.prototype.hasOwnProperty.call(RETIRED_CHOICES_, v)) want.push(v);
+  });
+  if (!dryRun) {
+    mc.setChoiceValues(want);
+    if (it.other) mc.showOtherOption(true);
+  }
+  return true;
+}
+
 function syncFormItems_(form, def, dryRun, directory) {
   var removed = [], kept = [];
   var before = form.getItems();
@@ -1829,6 +1854,7 @@ function syncFormItems_(form, def, dryRun, directory) {
   var found = {};
   var added = [];
   var widened = [];
+  var replaced = [];
   var matched = 0;
   var cursor = 0;
   if (meta.length && meta[0].type == FormApp.ItemType.IMAGE) cursor = 1; // keep the seal first
@@ -1840,6 +1866,7 @@ function syncFormItems_(form, def, dryRun, directory) {
       cursor = Math.max(cursor, existing.getIndex() + 1);
       if (!dryRun && it.help && existing.getHelpText() !== it.help) existing.setHelpText(it.help);
       if (widenChoices_(existing, it, dryRun)) widened.push(it.title);
+      else if (retireChoices_(existing, it, dryRun)) replaced.push(it.title);
       return;
     }
     added.push(it.title);
@@ -1849,7 +1876,7 @@ function syncFormItems_(form, def, dryRun, directory) {
     found[it.key || it.title] = item;
     cursor += 1;
   });
-  var result = { added: added, widened: widened, removed: removed, kept: kept, matched: matched, existing: questionCount };
+  var result = { added: added, widened: widened, replaced: replaced, removed: removed, kept: kept, matched: matched, existing: questionCount };
   if (dryRun) return result;
   if (def.description && form.getDescription() !== def.description) form.setDescription(def.description);
   applyRoutes_(def, found, directory || []);
@@ -1892,6 +1919,7 @@ function upgradeForms() {
     var res = syncFormItems_(p.form, p.def, false, directory);
     Logger.log(p.def.short + ': ' + (res.added.length ? 'added ' + res.added.length + ' (' + res.added.slice(0, 3).join(' | ') + (res.added.length > 3 ? ' ...' : '') + ')' : 'nothing to add') +
       (res.widened.length ? '; new answer choices on ' + res.widened.length + ' question(s)' : '') +
+      (res.replaced.length ? '; retired choices replaced on ' + res.replaced.join(' | ') : '') +
       (res.removed.length ? '; removed ' + res.removed.join(' | ') : '') + (res.kept.length ? '; kept (has responses) ' + res.kept.join(' | ') : '') + '; lists refreshed');
     var tab = ss.getSheetByName(p.def.tab);
     if (tab) {
